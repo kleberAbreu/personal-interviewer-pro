@@ -1,6 +1,8 @@
 import { lazy, Suspense, useState } from 'react'
 import { AudioLines, BookOpen, BrainCircuit, CheckCircle2, Languages, Settings } from 'lucide-react'
 import { runAnalyst, runPlanner, runResearcher } from './agents/agents'
+import { writePreset } from './lib/presets'
+import type { Preset } from './lib/presets'
 import SetupForm from './components/SetupForm'
 import { Badge, Button, Card, Spinner } from './components/ui'
 import { modelInfo } from './config/models'
@@ -43,7 +45,10 @@ export default function App() {
   const [errorText, setErrorText] = useState<unknown | null>(null)
   const [totalCostUsd, setTotalCostUsd] = useState(0)
 
-  const handleStart = async (newConfig: InterviewConfig) => {
+  const [planSaveFailed, setPlanSaveFailed] = useState(false)
+  const handleStart = async (newConfig: InterviewConfig, preset?: Preset, reuse = false) => {
+    const saved = reuse ? preset?.preparation : undefined
+    setPlanSaveFailed(false)
     setConfig(newConfig)
     setErrorText(null)
     setTotalCostUsd(0)
@@ -52,7 +57,7 @@ export default function App() {
       setLoadingPhase('researcher')
       // Check all selected providers before paying for a brief or plan.
       const { researcher, planner, analyst, interviewer, candidate } = settings.models
-      const providers = new Set([researcher, planner, analyst, interviewer].map(ref => ref.provider))
+      const providers = new Set((saved ? [analyst, interviewer] : [researcher, planner, analyst, interviewer]).map(ref => ref.provider))
       if (newConfig.candidateMode === 'ai') {
         providers.add('gemini')
         if (settings.candidateEngine === 'text-tts') providers.add(candidate.provider)
@@ -63,6 +68,12 @@ export default function App() {
       if (providers.has('gemini') && !status.gemini) throw new Error('MISSING_API_KEY:Gemini')
       if (providers.has('openrouter') && !settings.keys.openrouter.trim()) throw new Error('MISSING_API_KEY:OpenRouter')
 
+      if (saved) {
+        setBrief(saved.brief)
+        setPlan(saved.plan)
+        setStep('ready')
+        return
+      }
       const research = await runResearcher(newConfig, settings.models.researcher, settings.keys)
       setBrief(research.data)
       setTotalCostUsd((c) => c + research.costUsd)
@@ -70,6 +81,11 @@ export default function App() {
       setLoadingPhase('planner')
       const planResult = await runPlanner(newConfig, research.data, settings.models.planner, settings.keys)
       setPlan(planResult.data)
+      if (preset) {
+        try {
+          writePreset(preset, { ...preset, preparation: { brief: research.data, plan: planResult.data } })
+        } catch { setPlanSaveFailed(true) }
+      }
       setTotalCostUsd((c) => c + planResult.costUsd)
 
       setStep('ready')
@@ -182,7 +198,7 @@ export default function App() {
           </div>
         )}
 
-        {step === 'setup' && <SetupForm onStart={(c) => void handleStart(c)} />}
+        {step === 'setup' && <SetupForm onStart={handleStart} />}
 
         {step === 'preparing' && (
           <div className="flex flex-col items-center justify-center min-h-[55vh] gap-5">
@@ -255,6 +271,9 @@ export default function App() {
               <p className="text-slate-300"><strong>{t.ready.blocks}:</strong> {plan.interview_plan.blocks.length}</p>
               <p className="text-xs text-slate-500 pt-1">{t.ready.prepCost} {formatBrl(totalCostUsd, settings.usdToBrl)} {t.loading.estimated}</p>
             </Card>
+            {planSaveFailed && <p role="alert" className="text-amber-300">{lang === 'pt-BR'
+              ? 'Você pode começar, mas o roteiro não foi salvo. Confira o espaço do navegador e se a configuração mudou em outra aba.'
+              : 'You can start, but the plan was not saved. Check browser storage and changes in other tabs.'}</p>}
             <Button onClick={() => setStep('interview')} className="px-10 py-4 text-lg rounded-full">
               {t.ready.start}
             </Button>

@@ -1,9 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Bot, BrainCircuit, Briefcase, FileText, Flame, Globe2, Mic2, ArrowRight, SlidersHorizontal, Timer, UserRound, Waves } from 'lucide-react'
 import { modelInfo, compatibleVoice, supportsAffectiveDialog, supportsVoiceReasoning, voicesForModel } from '../config/models'
 import { areaLabels, interviewTypeLabels, setupCopy } from '../i18n'
+import InterviewLibrary from './InterviewLibrary'
+import { interviewSettings, readPresets, sameSnapshot } from '../lib/presets'
+import type { Preset } from '../lib/presets'
 import { useSettings } from '../store'
-import type { Area, CandidateMode, InterviewConfig, InterviewType, Language, VoiceExpressiveness, VoiceReasoningMode, Weights } from '../types'
+import type { Area, InterviewConfig, InterviewType, Language, VoiceExpressiveness, VoiceReasoningMode, Weights } from '../types'
 import { Button, Card, Field, SectionTitle, Select, inputCls } from './ui'
 
 const AREAS: Area[] = ['Software', 'Produto', 'Dados', 'Comercial', 'Outra']
@@ -12,37 +15,42 @@ const DRAFT_KEY = 'pip-setup-draft-v1'
 
 const DEFAULT_WEIGHTS: Weights = { communication: 20, technical: 30, cultureFit: 15, structure: 15, depth: 20 }
 
-function loadDraft(): Partial<InterviewConfig> {
-  try {
-    return JSON.parse(localStorage.getItem(DRAFT_KEY) ?? '{}')
-  } catch {
-    return {}
+function blankConfig(): InterviewConfig {
+  return {
+    area: 'Software', interviewType: 'Mista', interviewLanguage: 'pt-BR', feedbackLanguage: 'pt-BR',
+    stressMode: false, candidateMode: 'human', voiceName: '', voiceReasoningMode: 'balanced',
+    voiceExpressiveness: 'standard', duration: 30, weights: DEFAULT_WEIGHTS, jobDescription: '', cvText: '',
   }
 }
 
-export default function SetupForm({ onStart }: { onStart: (config: InterviewConfig) => void }) {
-  const interviewerRef = useSettings((s) => s.models.interviewer)
-  const uiLanguage = useSettings((s) => s.uiLanguage)
+function loadDraft() {
+  let draft: Partial<InterviewConfig> & { presetId?: string } = {}
+  try { draft = JSON.parse(localStorage.getItem(DRAFT_KEY) ?? '{}') ?? {} } catch { /* use defaults */ }
+  const { presetId, ...fields } = draft
+  return { presetId, fields: { ...blankConfig(), ...fields } }
+}
+
+export default function SetupForm({ onStart }: {
+  onStart: (config: InterviewConfig, preset?: Preset, reuse?: boolean) => void
+}) {
+  const settings = useSettings()
+  const interviewerRef = settings.models.interviewer
+  const uiLanguage = settings.uiLanguage
+  const pt = uiLanguage === 'pt-BR'
   const t = setupCopy[uiLanguage]
   const voices = voicesForModel(interviewerRef)
   const reasoningAvailable = supportsVoiceReasoning(interviewerRef)
   const expressiveAvailable = supportsAffectiveDialog(interviewerRef)
-  const [draft] = useState(loadDraft)
-
-  const [area, setArea] = useState<Area>(draft.area ?? 'Software')
-  const [customArea, setCustomArea] = useState(draft.customArea ?? '')
-  const [interviewType, setInterviewType] = useState<InterviewType>(draft.interviewType ?? 'Mista')
-  const [interviewLanguage, setInterviewLanguage] = useState<Language>(draft.interviewLanguage ?? 'pt-BR')
-  const [feedbackLanguage, setFeedbackLanguage] = useState<Language>(draft.feedbackLanguage ?? 'pt-BR')
-  const [stressMode, setStressMode] = useState(draft.stressMode ?? false)
-  const [candidateMode, setCandidateMode] = useState<CandidateMode>(draft.candidateMode ?? 'human')
-  const [voiceName, setVoiceName] = useState(compatibleVoice(interviewerRef, draft.voiceName))
-  const [voiceReasoningMode, setVoiceReasoningMode] = useState<VoiceReasoningMode>(draft.voiceReasoningMode ?? 'balanced')
-  const [voiceExpressiveness, setVoiceExpressiveness] = useState<VoiceExpressiveness>(draft.voiceExpressiveness ?? 'standard')
-  const [duration, setDuration] = useState<15 | 30 | 45>(draft.duration ?? 30)
-  const [weights, setWeights] = useState<Weights>(draft.weights ?? DEFAULT_WEIGHTS)
-  const [jobDescription, setJobDescription] = useState(draft.jobDescription ?? '')
-  const [cvText, setCvText] = useState(draft.cvText ?? '')
+  const [draft, setDraftState] = useState(loadDraft)
+  const [entries, setEntries] = useState(() => { try { return readPresets() } catch { return null } })
+  const [reuse, setReuse] = useState(true)
+  const [draftError, setDraftError] = useState(false)
+  const active = entries?.find(p => p.id === draft.presetId)
+  const { area, customArea, interviewType, interviewLanguage, feedbackLanguage, stressMode, candidateMode,
+    voiceName, voiceReasoningMode, voiceExpressiveness, duration, weights, jobDescription, cvText } = draft.fields
+  function update<K extends keyof InterviewConfig>(key: K, value: InterviewConfig[K]) {
+    setDraft({ ...draft, fields: { ...draft.fields, [key]: value } })
+  }
 
   // Voz precisa pertencer ao engine atual: derivamos em render em vez de corrigir
   // por efeito (evita setState síncrono em useEffect / cascading renders).
@@ -56,10 +64,15 @@ export default function SetupForm({ onStart }: { onStart: (config: InterviewConf
     duration, weights, jobDescription, cvText,
   }
 
-  useEffect(() => {
-    localStorage.setItem(DRAFT_KEY, JSON.stringify(config))
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [area, customArea, interviewType, interviewLanguage, feedbackLanguage, stressMode, candidateMode, voiceName, voiceReasoningMode, voiceExpressiveness, duration, weights, jobDescription, cvText])
+  const snapshot = { config, settings: interviewSettings(settings) }
+  const matching = active && sameSnapshot(active, snapshot) ? active : undefined
+  function setDraft(next: typeof draft) {
+    setDraftState(next)
+    try {
+      localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...next.fields, presetId: next.presetId }))
+      setDraftError(false)
+    } catch { setDraftError(true) }
+  }
 
   const hasJobDescription = jobDescription.trim().length > 30
   const hasCandidateResume = candidateMode === 'human' || cvText.trim().length >= 100
@@ -74,6 +87,25 @@ export default function SetupForm({ onStart }: { onStart: (config: InterviewConf
           ? 'Ouça cada pergunta e peça esclarecimentos se precisar. A transcrição fica disponível no relatório.'
           : 'Listen to each question and ask for clarification if needed. The transcript is available in your report.'}</p>
       </div>
+      {draftError && <p role="alert">{pt ? 'Não foi possível guardar o rascunho neste navegador.' : 'Could not store the draft in this browser.'}</p>}
+      {entries ? <InterviewLibrary key={active?.id ?? 'draft'} entries={entries} active={active} snapshot={snapshot}
+        onChange={(next, selected) => {
+          setEntries(next)
+          setDraft({ ...draft, presetId: selected?.id })
+          setReuse(true)
+        }}
+        onNew={() => {
+          settings.resetInterviewerTemplate()
+          settings.setExtraInstructions('')
+          setDraft({ fields: blankConfig(), presetId: undefined })
+          setReuse(true)
+        }}
+        onLoad={preset => {
+          useSettings.setState(interviewSettings(preset.settings))
+          setDraft({ fields: preset.config, presetId: preset.id })
+          setReuse(true)
+        }}
+      /> : <p role="alert">{pt ? 'Não foi possível abrir as entrevistas salvas neste navegador.' : 'Could not open saved interviews in this browser.'}</p>}
       <div className="setup-grid">
         <section className="space-y-5">
           <Card className="p-6 space-y-6">
@@ -83,7 +115,7 @@ export default function SetupForm({ onStart }: { onStart: (config: InterviewConf
                 <Select
                   value={area}
                   options={AREAS.map((item) => ({ value: item, label: areaLabels[uiLanguage][item] }))}
-                  onChange={(next) => setArea(next as Area)}
+                  onChange={(next) => update('area', next as Area)}
                   ariaLabel={t.area}
                 />
               </Field>
@@ -91,21 +123,21 @@ export default function SetupForm({ onStart }: { onStart: (config: InterviewConf
                 <Select
                   value={interviewType}
                   options={TYPES.map((item) => ({ value: item, label: interviewTypeLabels[uiLanguage][item] }))}
-                  onChange={(next) => setInterviewType(next as InterviewType)}
+                  onChange={(next) => update('interviewType', next as InterviewType)}
                   ariaLabel={t.interviewType}
                 />
               </Field>
             </div>
             {area === 'Outra' && (
               <Field label={t.customArea}>
-                <input className={inputCls} value={customArea} onChange={(e) => setCustomArea(e.target.value)} placeholder={t.customAreaPlaceholder} />
+                <input className={inputCls} value={customArea ?? ''} onChange={(e) => update('customArea', e.target.value)} placeholder={t.customAreaPlaceholder} />
               </Field>
             )}
             <Field label={t.jd} hint={t.jdHint}>
               <textarea
                 className={`${inputCls} h-36 resize-y`}
                 value={jobDescription}
-                onChange={(e) => setJobDescription(e.target.value)}
+                onChange={(e) => update('jobDescription', e.target.value)}
                 placeholder={t.jdPlaceholder}
               />
             </Field>
@@ -113,7 +145,7 @@ export default function SetupForm({ onStart }: { onStart: (config: InterviewConf
               <textarea
                 className={`${inputCls} h-28 resize-y`}
                 value={cvText}
-                onChange={(e) => setCvText(e.target.value)}
+                onChange={(e) => update('cvText', e.target.value)}
                 placeholder={t.cvPlaceholder}
               />
             </Field>
@@ -132,7 +164,7 @@ export default function SetupForm({ onStart }: { onStart: (config: InterviewConf
                     aria-label={t.weightLabels[k]} aria-valuetext={weights[k] + "%"}
                     type="range" min={0} max={50} step={5}
                     value={weights[k]}
-                    onChange={(e) => setWeights({ ...weights, [k]: Number(e.target.value) })}
+                    onChange={(e) => update('weights', { ...weights, [k]: Number(e.target.value) })}
                     className="w-full accent-emerald-500"
                   />
                 </div>
@@ -147,8 +179,22 @@ export default function SetupForm({ onStart }: { onStart: (config: InterviewConf
               <strong>{duration} min · {interviewLanguage === 'pt-BR' ? t.portuguese : t.english}</strong>
               <p>{selectedVoiceName} · {modelInfo(interviewerRef)?.label}</p>
             </div>
+            {active && !matching && <p className="mt-3 text-sm text-amber-200">{pt
+              ? 'Atualize a configuração ou salve uma cópia para guardar o roteiro deste treino.'
+              : 'Update the configuration or save a copy to keep this practice plan.'}</p>}
+            {matching && <div className="mt-3 text-sm text-slate-300">
+              {matching.preparation ? <>
+                <label className="flex items-center gap-2 font-semibold">
+                  <input type="checkbox" className="size-4" checked={reuse} onChange={e => setReuse(e.target.checked)} />
+                  {pt ? 'Reutilizar o roteiro salvo' : 'Reuse saved plan'}
+                </label>
+                <p className="mt-1">{reuse
+                  ? (pt ? 'A conversa pode variar conforme suas respostas.' : 'The conversation may vary with your answers.')
+                  : (pt ? 'Ao preparar, o novo roteiro substituirá o anterior.' : 'Preparing will replace the previous plan.')}</p>
+              </> : (pt ? 'Ao preparar, o roteiro ficará salvo para os próximos treinos.' : 'Preparing will save the plan for future practice.')}
+            </div>}
             <div className="setup-action">
-              <Button onClick={() => onStart(config)} disabled={!canStart} className="px-10 py-4 text-base rounded-full">
+              <Button onClick={() => onStart(config, matching, reuse)} disabled={!canStart} className="px-10 py-4 text-base rounded-full">
                 <span className="flex items-center gap-2">
                   {t.start}
                   <ArrowRight className="w-5 h-5" />
@@ -167,7 +213,7 @@ export default function SetupForm({ onStart }: { onStart: (config: InterviewConf
               <button
                 type="button"
                 aria-pressed={candidateMode === 'human'}
-                onClick={() => setCandidateMode('human')}
+                onClick={() => update('candidateMode', 'human')}
                 className={`flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-sm font-semibold border transition-all ${
                   candidateMode === 'human'
                     ? 'bg-emerald-500/10 border-emerald-400 text-emerald-200'
@@ -179,7 +225,7 @@ export default function SetupForm({ onStart }: { onStart: (config: InterviewConf
               <button
                 type="button"
                 aria-pressed={candidateMode === 'ai'}
-                onClick={() => setCandidateMode('ai')}
+                onClick={() => update('candidateMode', 'ai')}
                 className={`flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-sm font-semibold border transition-all ${
                   candidateMode === 'ai'
                     ? 'bg-emerald-500/10 border-emerald-400 text-emerald-200'
@@ -206,7 +252,7 @@ export default function SetupForm({ onStart }: { onStart: (config: InterviewConf
                       key={lang}
                       type="button"
                       aria-pressed={interviewLanguage === lang}
-                      onClick={() => setInterviewLanguage(lang)}
+                      onClick={() => update('interviewLanguage', lang)}
                       className={`px-3 py-2.5 rounded-xl text-sm font-semibold border transition-all ${
                         interviewLanguage === lang
                           ? 'bg-emerald-500/10 border-emerald-400 text-emerald-200'
@@ -225,7 +271,7 @@ export default function SetupForm({ onStart }: { onStart: (config: InterviewConf
                     { value: 'pt-BR', label: t.reportPt },
                     { value: 'en-US', label: t.reportEn },
                   ]}
-                  onChange={(next) => setFeedbackLanguage(next as Language)}
+                  onChange={(next) => update('feedbackLanguage', next as Language)}
                   ariaLabel={t.feedbackLanguage}
                 />
               </Field>
@@ -235,7 +281,7 @@ export default function SetupForm({ onStart }: { onStart: (config: InterviewConf
                 <Select
                   value={selectedVoiceName}
                   options={voices.map((voice) => ({ value: voice, label: voice }))}
-                  onChange={setVoiceName}
+                  onChange={next => update('voiceName', next)}
                   ariaLabel={t.voice}
                   leadingIcon={<Mic2 className="w-4 h-4" />}
                 />
@@ -247,7 +293,7 @@ export default function SetupForm({ onStart }: { onStart: (config: InterviewConf
                     value: String(minutes),
                     label: `${minutes} ${t.minutes}`,
                   }))}
-                  onChange={(next) => setDuration(Number(next) as 15 | 30 | 45)}
+                  onChange={(next) => update('duration', Number(next) as 15 | 30 | 45)}
                   ariaLabel={t.duration}
                   leadingIcon={<Timer className="w-4 h-4" />}
                 />
@@ -255,7 +301,7 @@ export default function SetupForm({ onStart }: { onStart: (config: InterviewConf
               <Field label={t.stressMode} hint={t.stressHint}>
                 <button
                   type="button"
-                  onClick={() => setStressMode(!stressMode)}
+                  onClick={() => update('stressMode', !stressMode)}
                   className={`w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-sm font-semibold border transition-all ${
                     stressMode
                       ? 'bg-red-600/20 border-red-500/50 text-red-300'
@@ -277,7 +323,7 @@ export default function SetupForm({ onStart }: { onStart: (config: InterviewConf
                         key={mode}
                         type="button"
                         disabled={!reasoningAvailable}
-                        onClick={() => setVoiceReasoningMode(mode)}
+                        onClick={() => update('voiceReasoningMode', mode)}
                         className={`min-w-0 px-2 py-2 rounded-lg text-xs font-semibold border transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
                           voiceReasoningMode === mode && reasoningAvailable
                             ? 'bg-emerald-500/10 border-emerald-400 text-emerald-200'
@@ -296,7 +342,7 @@ export default function SetupForm({ onStart }: { onStart: (config: InterviewConf
                         key={mode}
                         type="button"
                         disabled={mode === 'expressive' && !expressiveAvailable}
-                        onClick={() => setVoiceExpressiveness(mode)}
+                        onClick={() => update('voiceExpressiveness', mode)}
                         className={`px-3 py-2 rounded-lg text-xs font-semibold border transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
                           selectedExpressiveness === mode
                             ? 'bg-emerald-600/30 border-emerald-500/60 text-emerald-100'

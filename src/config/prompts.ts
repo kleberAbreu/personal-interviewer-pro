@@ -347,12 +347,13 @@ export interface InterviewerPromptInput {
 }
 
 export function buildInterviewerPrompt(i: InterviewerPromptInput): string {
-  return i.template
+  const template = i.template.includes('{{EXTRA}}') || !i.extraInstructions ? i.template : i.template + '\n\n{{EXTRA}}'
+  return template
     .replaceAll('{{LANGUAGE_RULES}}', languageRules(i.language))
     .replaceAll('{{DURATION}}', String(i.durationMinutes))
     .replaceAll('{{COMPANY_BRIEF}}', JSON.stringify(i.companyBrief))
     .replaceAll('{{STYLE_PROFILE}}', JSON.stringify(i.styleProfile))
     .replaceAll('{{PLAN}}', JSON.stringify(i.plan))
     .replaceAll('{{STRESS_MODE}}', i.stressMode ? STRESS_BLOCKS[i.language] : '')
-    .replaceAll('{{EXTRA}}', i.extraInstructions ? `${EXTRA_LABELS[i.language]}:\n${i.extraInstructions}` : '')
+    .replaceAll('{{EXTRA}}', () => i.extraInstructions ? `${EXTRA_LABELS[i.language]}:\n${i.extraInstructions}` : '')
 }

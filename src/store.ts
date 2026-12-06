@@ -117,7 +117,7 @@ export const useSettings = create<SettingsState>()(
       setUsdToBrl: (v) => set({ usdToBrl: v }),
       setUiLanguage: (v) => set((s) => ({
         uiLanguage: v,
-        interviewerTemplate: isDefaultInterviewerTemplate(s.interviewerTemplate)
+        interviewerTemplate: Object.values(DEFAULT_INTERVIEWER_TEMPLATES).includes(s.interviewerTemplate)
           ? DEFAULT_INTERVIEWER_TEMPLATES[v]
           : s.interviewerTemplate,
       })),
