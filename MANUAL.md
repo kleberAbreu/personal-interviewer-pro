@@ -67,7 +67,7 @@ reference before you run your own practice interview.
 Questions are audio-only in both modes, including during pauses. Ask for a repeat
 or clarification if needed. The transcript is available after the interview.
 The studio shows time and estimated cost. You can mute, pause, resume, interrupt the interviewer, or end manually.
-During playback select **I want to speak** to take the floor. In automatic
+In automatic mode, speak to take the floor during playback. In manual mode, select **I want to speak**. In automatic
 mode you can pause to think mid-answer. For explicit turn control, choose
 **Only when I confirm** during setup and press **I’ve finished my answer** after
 each response. This choice is saved with the interview configuration.
