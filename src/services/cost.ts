@@ -2,10 +2,11 @@ import { modelInfo } from '../config/models'
 import type { ModelRef, TokenUsage, VoiceUsage } from '../types'
 
 export function textCostUsd(ref: ModelRef, usage: TokenUsage): number {
+  if (usage.costUsd !== undefined) return usage.costUsd
   const info = modelInfo(ref)
   // Modelo customizado fora do catálogo: usa um preço médio conservador
-  const inPerM = info?.inputPerM ?? 3.0
-  const outPerM = info?.outputPerM ?? 15.0
+  const inPerM = info && info.inputPerM >= 0 ? info.inputPerM : 3.0
+  const outPerM = info && info.outputPerM >= 0 ? info.outputPerM : 15.0
   return (usage.inputTokens / 1_000_000) * inPerM + (usage.outputTokens / 1_000_000) * outPerM
 }
 

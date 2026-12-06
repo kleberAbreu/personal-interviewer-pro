@@ -1,3 +1,4 @@
+import { openAiText } from './openaiText'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { chmod, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
@@ -196,13 +197,13 @@ function isLoopbackOrigin(origin: string | undefined): boolean {
   }
 }
 
-async function readJson(request: IncomingMessage): Promise<unknown> {
+async function readJson(request: IncomingMessage, limit = MAX_BODY_BYTES): Promise<unknown> {
   const chunks: Buffer[] = []
   let size = 0
   for await (const chunk of request) {
     const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
     size += buffer.length
-    if (size > MAX_BODY_BYTES) throw new Error('Request body is too large.')
+    if (size > limit) throw new Error('Request body is too large.')
     chunks.push(buffer)
   }
   try {
@@ -319,6 +320,18 @@ export function createVoiceBroker(
 
     const path = new URL(request.url ?? '/', 'http://127.0.0.1').pathname
     try {
+      // A trusted reverse proxy can strip Origin. Reject cross-site form submissions too.
+      if (request.method === 'POST' && (
+        request.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json'
+        || request.headers['sec-fetch-site'] === 'cross-site'
+      )) {
+        sendJson(response, 403, { error: 'Expected same-site JSON.' })
+        return
+      }
+      if (request.method === 'POST' && path === '/api/text/openai') {
+        sendJson(response, 200, await openAiText(env.OPENAI_API_KEY, await readJson(request, 1_000_000)))
+        return
+      }
       if (request.method === 'GET' && path === '/api/voice/status') {
         sendJson(response, 200, voiceStatus(env))
         return

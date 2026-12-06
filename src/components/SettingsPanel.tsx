@@ -3,6 +3,7 @@ import { Check, KeyRound, MessageSquareText, Receipt, Save, Server, Sparkles, Tr
 import {
   CANDIDATE_TTS_MODELS,
   CATALOG,
+  DEFAULT_MODELS,
   GEMINI_VOICES,
   ROLE_SUGGESTIONS,
   modelInfo,
@@ -253,12 +254,15 @@ function ModelsTab() {
       <p className="text-sm text-slate-400">
         {t.modelsIntro}
       </p>
+      <Button onClick={() => useSettings.setState({ models: { ...DEFAULT_MODELS }, candidateEngine: 'text-tts' })}>
+        {uiLanguage === 'pt-BR' ? 'Usar OpenAI direta em todas as funções (voz da candidata via Gemini)' : 'Use direct OpenAI for all roles (Gemini candidate voice)'}
+      </Button>
       {ROLES.map((role) => {
         const sug = ROLE_SUGGESTIONS[role]
         const sugText = roleSuggestionCopy[uiLanguage][role]
         const current = models[role]
         const options = CATALOG.filter((m) => (
-          role === 'interviewer' ? m.voice : m.provider === 'openrouter' && !m.voice
+          role === 'interviewer' ? m.voice : !m.voice
         ))
         const isRecommended = current.provider === sug.recommended.provider && current.model === sug.recommended.model
         const info = modelInfo(current)
@@ -279,7 +283,7 @@ function ModelsTab() {
               value={`${current.provider}::${current.model}`}
               options={options.map((model) => ({
                 value: `${model.provider}::${model.id}`,
-                label: `${model.label} - ${providerLabels[model.provider]} (~${model.inputPerM}/${model.outputPerM} ${t.perMTok})`,
+                label: model.inputPerM < 0 ? model.label : `${model.label} - ${providerLabels[model.provider]} (~${model.inputPerM}/${model.outputPerM} ${t.perMTok})`,
               }))}
               onChange={(next) => {
                 const [provider, model] = next.split('::')

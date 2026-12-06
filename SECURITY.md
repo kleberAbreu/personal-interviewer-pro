@@ -16,7 +16,7 @@ This project is source code for personal/local use. Gemini and OpenAI voice keys
 entered in Settings exist briefly in browser memory and are sent only to a
 loopback-only broker. The broker stores them in `.env.local` with owner-only
 permissions, never returns their values, and issues short-lived browser
-credentials for voice sessions. Text-agent BYOK keys still use browser
+credentials for voice sessions. Direct OpenAI text uses the same server key. Optional OpenRouter keys use browser
 `localStorage` and go directly to OpenRouter. Gemini candidate TTS is proxied by
 the loopback broker, so its long-lived key is never persisted in browser
 storage.

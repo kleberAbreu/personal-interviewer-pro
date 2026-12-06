@@ -42,9 +42,9 @@ async (page) => page.evaluate(async () => {
     }
   }
   window.voiceSmokeJob = (async () => {
-    await run('gemini', 'gemini-3.8-live', 5, 5000)
+    await run('gemini', 'gemini-4-live', 5, 5000)
     await run('openai', 'gpt-realtime-2.1', 5, 5000)
-    await run('gemini', 'gemini-3.8-live', 12, 60000)
+    await run('gemini', 'gemini-4-live', 12, 60000)
   })().catch(error => state.errors.push(error.message)).finally(() => { state.finished = true })
   return { started: true }
 })

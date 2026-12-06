@@ -1,7 +1,6 @@
 import type { AgentRole, CandidateEngine, ModelRef, Provider, VoiceReasoningMode } from '../types'
 
-// Precos em USD por 1M de tokens. Modelos de texto sao roteados via OpenRouter;
-// modelos Gemini abaixo sao apenas para entrevista de voz realtime.
+// USD per million tokens. A negative rate means variable routing.
 export interface ModelInfo {
   provider: Provider
   id: string
@@ -37,6 +36,24 @@ export const OPENAI_VOICES = [
 export const CATALOG: ModelInfo[] = [
   {
     provider: 'gemini',
+    id: 'gemini-4-live',
+    label: 'Gemini 4 Live',
+    inputPerM: 0.75,
+    outputPerM: 4.5,
+    audioInputPerM: 3.0,
+    audioOutputPerM: 12.0,
+    voice: true,
+    maturity: 'ga',
+    contextWindow: 131_072,
+    transport: 'websocket',
+    voices: GEMINI_VOICES,
+    defaultVoice: 'Kore',
+    reasoning: false,
+    affectiveDialog: false,
+    note: 'Modo rápido com as vozes compatíveis do aplicativo.',
+  },
+  {
+    provider: 'gemini',
     id: 'gemini-3.8-live',
     label: 'Gemini 3.8 Live',
     inputPerM: 0.75,
@@ -49,7 +66,6 @@ export const CATALOG: ModelInfo[] = [
     transport: 'websocket',
     voices: GEMINI_VOICES,
     defaultVoice: 'Kore',
-    preset: 'default',
     reasoning: false,
     affectiveDialog: false,
     note: 'Voz de baixa latencia com raciocinio integrado, sem nivel configuravel.',
@@ -68,7 +84,7 @@ export const CATALOG: ModelInfo[] = [
     transport: 'webrtc',
     voices: OPENAI_VOICES,
     defaultVoice: 'marin',
-    preset: 'premium',
+    preset: 'default',
     reasoning: true,
     affectiveDialog: false,
     note: 'Modo Premium: raciocinio, tool use e melhor tratamento de ruido, silencio e interrupcoes.',
@@ -111,13 +127,25 @@ export const CATALOG: ModelInfo[] = [
     affectiveDialog: false,
     note: 'Modo Voice quality: foco em naturalidade de voz, sem raciocinio configuravel.',
   },
+  { provider: 'openai', id: 'gpt-6.2-sol', label: 'GPT-6.2 Sol', inputPerM: 2, outputPerM: 10, contextWindow: 1050000 },
+  { provider: 'openrouter', id: 'openai/gpt-6.2-sol', label: 'GPT-6.2 Sol', inputPerM: 2, outputPerM: 10, contextWindow: 1050000 },
+  { provider: 'openai', id: 'gpt-6.2-astra', label: 'GPT-6.2 Astra', inputPerM: 8, outputPerM: 40, contextWindow: 1050000 },
+  { provider: 'openrouter', id: 'openai/gpt-6.2-astra', label: 'GPT-6.2 Astra', inputPerM: 8, outputPerM: 40, contextWindow: 1050000 },
+  { provider: 'openai', id: 'gpt-6.1-terra', label: 'GPT-6.1 Terra', inputPerM: 1, outputPerM: 5, contextWindow: 1050000 },
+  { provider: 'openrouter', id: 'openai/gpt-6.1-terra', label: 'GPT-6.1 Terra', inputPerM: 1, outputPerM: 5, contextWindow: 1050000 },
+  { provider: 'openai', id: 'gpt-6-luna', label: 'GPT-6 Luna', inputPerM: 0.1, outputPerM: 0.5, contextWindow: 1050000 },
+  { provider: 'openrouter', id: 'openai/gpt-6-luna', label: 'GPT-6 Luna', inputPerM: 0.1, outputPerM: 0.5, contextWindow: 1050000 },
+  { provider: 'openrouter', id: 'google/gemini-4-neon', label: 'Gemini 4 Neon', inputPerM: 3, outputPerM: 15, contextWindow: 1048576 },
+  { provider: 'openrouter', id: 'google/gemini-4-hydrogen', label: 'Gemini 4 Hydrogen', inputPerM: 1.5, outputPerM: 7.5, contextWindow: 1048576 },
+  { provider: 'openrouter', id: 'google/gemini-4-carbon', label: 'Gemini 4 Carbon', inputPerM: 4, outputPerM: 20, contextWindow: 1048576 },
+  { provider: 'openrouter', id: 'google/gemini-4-argon', label: 'Gemini 4 Argon', inputPerM: 4, outputPerM: 20, contextWindow: 1048576 },
   {
     provider: 'openrouter',
     id: '~google/gemini-flash-latest',
     label: 'Gemini Flash Latest (via OpenRouter)',
-    inputPerM: 0.75,
-    outputPerM: 3.75,
-    note: 'Default do Pesquisador. Contexto longo e bom custo para briefing.',
+    inputPerM: 1.5,
+    outputPerM: 7.5,
+    note: 'Contexto longo e bom custo para briefing.',
   },
   {
     provider: 'openrouter',
@@ -133,7 +161,7 @@ export const CATALOG: ModelInfo[] = [
     label: 'Claude Sonnet Latest (via OpenRouter)',
     inputPerM: 2,
     outputPerM: 10,
-    note: 'Default do Planejador. Bom equilibrio entre criterio, velocidade e custo.',
+    note: 'Bom equilibrio entre criterio, velocidade e custo.',
   },
   {
     provider: 'openrouter',
@@ -156,9 +184,9 @@ export const CATALOG: ModelInfo[] = [
     provider: 'openrouter',
     id: '~anthropic/claude-fable-latest',
     label: 'Claude Fable Latest (via OpenRouter)',
-    inputPerM: 10,
-    outputPerM: 50,
-    note: 'Default do Analista. Melhor para avaliacao critica baseada em evidencias.',
+    inputPerM: 8,
+    outputPerM: 40,
+    note: 'Melhor para avaliacao critica baseada em evidencias.',
   },
   {
     provider: 'openrouter',
@@ -207,8 +235,8 @@ export const CATALOG: ModelInfo[] = [
     provider: 'openrouter',
     id: 'openai/gpt-5.6-sol',
     label: 'GPT-5.6 Sol (via OpenRouter)',
-    inputPerM: 4,
-    outputPerM: 20,
+    inputPerM: 5,
+    outputPerM: 30,
     contextWindow: 1_050_000,
     note: 'Flagship GPT-5.6 para analise complexa, raciocinio e trabalho agentico.',
   },
@@ -242,24 +270,24 @@ export const CATALOG: ModelInfo[] = [
     provider: 'openrouter',
     id: 'deepseek/deepseek-v4-pro',
     label: 'DeepSeek V4 Pro (via OpenRouter)',
-    inputPerM: 0.616656,
-    outputPerM: 1.233312,
+    inputPerM: 0.89,
+    outputPerM: 1.5069,
     note: 'Opcao economica para textos longos.',
   },
   {
     provider: 'openrouter',
     id: 'deepseek/deepseek-v4-flash',
     label: 'DeepSeek V4 Flash (via OpenRouter)',
-    inputPerM: 0.091,
-    outputPerM: 0.182,
+    inputPerM: 0.09,
+    outputPerM: 0.18,
     note: 'Opcao mais barata para iteracoes de baixo risco.',
   },
   {
     provider: 'openrouter',
     id: 'openrouter/auto',
     label: 'OpenRouter Auto',
-    inputPerM: -1000000,
-    outputPerM: -1000000,
+    inputPerM: -1,
+    outputPerM: -1,
     note: 'Roteamento automatico. O custo real depende do modelo escolhido pelo OpenRouter.',
   },
 ]
@@ -284,52 +312,47 @@ export interface RoleSuggestion {
 }
 
 const or = (model: string): ModelRef => ({ provider: 'openrouter', model })
-const gemini = (model: string): ModelRef => ({ provider: 'gemini', model })
+const direct = (model: string): ModelRef => ({ provider: 'openai', model })
 
 export const ROLE_SUGGESTIONS: Record<AgentRole, RoleSuggestion> = {
   researcher: {
     title: 'Pesquisador (Company Brief)',
     description: 'Analisa a vaga e o CV e monta o perfil da empresa, cultura e estilo de entrevista.',
-    recommended: or('~google/gemini-flash-latest'),
-    alternatives: [or('google/gemini-3.5-flash'), or('openai/gpt-5.6-luna'), or('deepseek/deepseek-v4-flash')],
-    rationale:
-      'Gemini Flash via OpenRouter combina contexto longo e bom custo para montar o brief sem gastar o modelo mais caro.',
+    recommended: direct('gpt-6.2-sol'),
+    alternatives: [or('google/gemini-4-neon'), or('openai/gpt-5.6-luna'), or('deepseek/deepseek-v4-flash')],
+    rationale: 'O GPT-6.2 Sol prepara o resumo usando seus créditos da OpenAI.',
   },
   planner: {
     title: 'Planejador (Roteiro da entrevista)',
     description: 'Cria o roteiro adaptativo em blocos cronometrados, com rubrica e guardrails.',
-    recommended: or('~anthropic/claude-sonnet-latest'),
+    recommended: direct('gpt-6.2-sol'),
     alternatives: [or('anthropic/claude-sonnet-5'), or('openai/gpt-5.6-terra'), or('deepseek/deepseek-v4-pro')],
-    rationale:
-      'Sonnet via OpenRouter entrega boa calibragem por senioridade e follow-ups sem exigir chave Anthropic direta.',
+    rationale: 'O GPT-6.2 Sol planeja perguntas e aprofundamentos.',
   },
   interviewer: {
     title: 'Entrevistador (voz ao vivo)',
     description: 'Conduz a entrevista por voz realtime via Gemini Live ou OpenAI WebRTC.',
-    recommended: gemini('gemini-3.8-live'),
+    recommended: direct('gpt-realtime-2.1'),
     alternatives: [
-      { provider: 'openai', model: 'gpt-realtime-2.1' },
+      { provider: 'gemini', model: 'gemini-4-live' },
       { provider: 'openai', model: 'gpt-realtime-2.1-mini' },
       { provider: 'openai', model: 'gpt-realtime-1.5' },
     ],
-    rationale:
-      'Gemini 3.8 Live prioriza baixa latencia. OpenAI 2.1 e premium, 2.1 mini economico e 1.5 prioriza naturalidade.',
+    rationale: 'O GPT Realtime 2.1 usa a OpenAI diretamente. Escolha mini para economizar ou Gemini 4 Live para voz do Google.',
   },
   analyst: {
     title: 'Analista (Relatorio de performance)',
     description: 'Audita a transcricao e gera o relatorio com notas, evidencias e plano de treino.',
-    recommended: or('~anthropic/claude-fable-latest'),
-    alternatives: [or('anthropic/claude-fable-5'), or('~anthropic/claude-opus-latest'), or('openai/gpt-6.1-sol')],
-    rationale:
-      'Fable via OpenRouter prioriza avaliacao critica sem exigir chave Anthropic direta.',
+    recommended: direct('gpt-6.2-sol'),
+    alternatives: [direct('gpt-6.2-astra'), or('~anthropic/claude-opus-latest'), or('openai/gpt-6.1-sol')],
+    rationale: 'O GPT-6.2 Sol avalia a transcrição. Astra é uma opção de custo maior.',
   },
   candidate: {
     title: 'IA Candidata (modo espectador)',
     description: 'Assume o seu CV como identidade e responde ao entrevistador com maestria, em tempo real.',
-    recommended: or('~anthropic/claude-sonnet-latest'),
+    recommended: direct('gpt-6.1-terra'),
     alternatives: [or('anthropic/claude-opus-5'), or('~anthropic/claude-opus-latest'), or('openai/gpt-5.6-terra')],
-    rationale:
-      'Sonnet (alias latest -> Sonnet 5) equilibra qualidade e latencia para conversa em tempo real. Opus 5 prioriza velocidade; Opus Latest e GPT-5.6 Terra elevam a qualidade com custo maior.',
+    rationale: 'O Terra reduz o custo das respostas ao longo da conversa. A voz da candidata usa Gemini.',
   },
 }
 

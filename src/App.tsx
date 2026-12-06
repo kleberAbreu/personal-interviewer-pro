@@ -4,7 +4,8 @@ import { runAnalyst, runPlanner, runResearcher } from './agents/agents'
 import SetupForm from './components/SetupForm'
 import { Badge, Button, Card, Spinner } from './components/ui'
 import { modelInfo } from './config/models'
-import { appCopy, formatAppError, UI_LANGUAGES } from './i18n'
+import { getVoiceBrokerStatus } from './voice/broker'
+import { appCopy, spectatorCopy, formatAppError, UI_LANGUAGES } from './i18n'
 import { formatBrl } from './services/cost'
 import { useSettings } from './store'
 import type {
@@ -49,6 +50,19 @@ export default function App() {
     setStep('preparing')
     try {
       setLoadingPhase('researcher')
+      // Check all selected providers before paying for a brief or plan.
+      const { researcher, planner, analyst, interviewer, candidate } = settings.models
+      const providers = new Set([researcher, planner, analyst, interviewer].map(ref => ref.provider))
+      if (newConfig.candidateMode === 'ai') {
+        providers.add('gemini')
+        if (settings.candidateEngine === 'text-tts') providers.add(candidate.provider)
+        else if (interviewer.provider !== 'gemini') throw new Error(spectatorCopy[lang].dualRequiresGemini)
+      }
+      const status = await getVoiceBrokerStatus()
+      if (providers.has('openai') && !status.openai) throw new Error('MISSING_API_KEY:OpenAI')
+      if (providers.has('gemini') && !status.gemini) throw new Error('MISSING_API_KEY:Gemini')
+      if (providers.has('openrouter') && !settings.keys.openrouter.trim()) throw new Error('MISSING_API_KEY:OpenRouter')
+
       const research = await runResearcher(newConfig, settings.models.researcher, settings.keys)
       setBrief(research.data)
       setTotalCostUsd((c) => c + research.costUsd)
