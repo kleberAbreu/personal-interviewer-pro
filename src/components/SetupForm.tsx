@@ -241,7 +241,7 @@ export default function SetupForm({ onStart }: {
               <Field label={pt ? 'Quando a entrevistadora responde' : 'When the interviewer responds'}
                 hint={draft.fields.turnMode === 'manual'
                   ? (pt ? 'Fale no seu ritmo. Toque em “Concluí minha resposta” quando terminar.' : 'Speak at your own pace. Select “I’ve finished my answer” when ready.')
-                  : (pt ? 'Você pode fazer pausas para pensar. Para interromper a pergunta, toque em “Quero falar”.' : 'The interviewer allows time for pauses. Select “I want to speak” to interrupt a question.')}>
+                  : (pt ? 'Você pode fazer pausas para pensar. Para interromper, basta começar a falar.' : 'The interviewer allows time for pauses. Start speaking to interrupt a question.')}>
                 <Select value={draft.fields.turnMode ?? 'automatic'} ariaLabel={pt ? 'Quando a entrevistadora responde' : 'When the interviewer responds'}
                   options={[
                     { value: 'automatic', label: pt ? 'Automaticamente' : 'Automatically' },

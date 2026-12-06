@@ -1,17 +1,18 @@
+import { SpeechInterrupt } from './speechInterrupt'
 import type { TurnMode } from '../types'
 
 export type TurnPhase = 'waiting' | 'speaking' | 'listening'
 
-// Human interviews only. Both the provider and the browser playback queue must
-// finish the question before microphone frames can enter the candidate's turn.
 export class InterviewTurns {
   phase: TurnPhase = 'waiting'
   private generationEnded = false
   private seconds = 0
   private hasSignal = false
+  private gate: SpeechInterrupt
   readonly mode: TurnMode
   private notify?: (phase: TurnPhase) => void
-  constructor(mode: TurnMode, notify?: (phase: TurnPhase) => void) {
+  constructor(mode: TurnMode, notify?: (phase: TurnPhase) => void, rate = 24000) {
+    this.gate = new SpeechInterrupt(rate)
     this.mode = mode
     this.notify = notify
   }
@@ -21,7 +22,25 @@ export class InterviewTurns {
     this.phase = next
     this.notify?.(next)
   }
+  resetDetection() { this.gate.reset() }
+  microphone(frame: Float32Array, interrupt: () => void): Float32Array | null {
+    if (this.phase === 'waiting') return null
+    if (this.phase === 'speaking') {
+      if (this.mode !== 'automatic') return null
+      const speech = this.gate.push(frame)
+      if (!speech) return null
+      interrupt()
+      return (this.phase as TurnPhase) === 'listening' ? speech : null
+    }
+    const start = this.gate.finish()
+    if (!start) return frame
+    const full = new Float32Array(start.length + frame.length)
+    full.set(start)
+    full.set(frame, start.length)
+    return full
+  }
   wait() {
+    this.resetDetection()
     this.generationEnded = false
     this.seconds = 0
     this.hasSignal = false

@@ -39,13 +39,16 @@ it.each(['manual', 'automatic'] as const)('controls Gemini microphone frames and
     capture(new Float32Array([0.2]), 0.5)
     expect(onTurnPhase).toHaveBeenLastCalledWith('speaking')
     expect(m.send.mock.calls.filter(([x]) => x.audio)).toHaveLength(0)
-    session.interruptInterviewer?.()
+    if (turnMode === 'manual') session.interruptInterviewer?.()
+    else for (let n = 0; n < 20 && !m.interrupt.mock.calls.length; n++) {
+      capture(Float32Array.from({ length: 320 }, (_, i) => 0.04 * Math.sin((320 * n + i) * 0.07)), 0.02)
+    }
     callbacks.onmessage(chunk)
     expect(m.play).toHaveBeenCalledOnce()
     expect(onTurnPhase).toHaveBeenLastCalledWith('listening')
     capture(new Float32Array([0.2]), 0.5)
     capture(new Float32Array([0]), 7)
-    expect(m.send.mock.calls.filter(([x]) => x.audio)).toHaveLength(2)
+    expect(m.send.mock.calls.filter(([x]) => x.audio)).toHaveLength(turnMode === 'manual' ? 2 : 3)
     expect(m.send.mock.calls.filter(([x]) => x.activityEnd)).toHaveLength(0)
     expect(session.submitAnswer?.()).toBe(turnMode === 'manual')
     expect(session.submitAnswer?.()).toBe(false)

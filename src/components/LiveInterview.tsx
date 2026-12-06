@@ -201,7 +201,7 @@ export default function LiveInterview({ config, brief, plan, previousCostUsd, on
         <p className="text-slate-400 mt-1 text-sm max-w-md">
           {paused
             ? t.pausedBody
-            : muted ? t.unmute : !connected ? t.listenHint : turn === 'speaking' ? t.interruptHint
+            : muted ? t.unmute : !connected ? t.listenHint : turn === 'speaking' ? (manual ? t.interruptHint : t.voiceInterruptHint)
               : turn === 'listening' ? (manual ? t.manualHint : t.automaticHint) : t.waitingAudio}
           {!paused && overtime && t.overtime}
         </p>
@@ -219,7 +219,7 @@ export default function LiveInterview({ config, brief, plan, previousCostUsd, on
         </Card>
       )}
 
-      {connected && !error && !paused && (turn === 'speaking' || (manual && turn === 'listening')) && (
+      {connected && !error && !paused && manual && (turn === 'speaking' || turn === 'listening') && (
         <div className="flex flex-col items-center gap-2">
           {turn === 'speaking'
             ? <Button disabled={muted} onClick={() => sessionRef.current?.interruptInterviewer?.()}>

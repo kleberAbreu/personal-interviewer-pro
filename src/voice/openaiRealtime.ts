@@ -222,7 +222,12 @@ export async function startOpenAiRealtime(opts: VoiceSessionOptions, cb: VoiceCa
     if (opts.captureMic !== false) {
       timeout(45000, 'VOICE_MIC_TIMEOUT')
       await mic.start(24000, (samples, seconds) => {
-        if (!ready || closed || muted || paused || turns?.phase !== 'listening') return
+        if (!ready || closed || muted || paused || !turns) return
+        const audio = turns.microphone(samples, interrupt)
+        if (!audio) return
+        const originalLength = samples.length
+        samples = audio
+        seconds += (audio.length - originalLength) / 24000
         turns.record(samples, seconds)
         if (performance.now() - lastMeter > 80) {
           lastMeter = performance.now()
@@ -258,8 +263,9 @@ export async function startOpenAiRealtime(opts: VoiceSessionOptions, cb: VoiceCa
       send({ type: 'response.create' })
       return true
     },
-    setMuted: value => { muted = value; mic.muted = muted || paused },
+    setMuted: value => { turns?.resetDetection(); muted = value; mic.muted = muted || paused },
     setPaused: value => {
+      turns?.resetDetection()
       paused = value
       mic.muted = muted || paused
       if (paused) player.pause()

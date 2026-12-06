@@ -150,7 +150,9 @@ export async function startGeminiLive(
   const ai = new GoogleGenAI({ apiKey: credential.token, httpOptions: { apiVersion: 'v1beta' } })
   const mic = new MicCapture()
   const player = opts.playback ?? new PcmPlayer(24000)
-  const turns = opts.captureMic === false ? undefined : new InterviewTurns(opts.turnMode ?? 'automatic', cb.onTurnPhase)
+  const turns = opts.captureMic === false ? undefined : new InterviewTurns(opts.turnMode ?? 'automatic', cb.onTurnPhase, 16000)
+  let userMuted = false
+  let paused = false
   const manual = turns?.mode === 'manual'
   let activityOpen = false
   let generating = false
@@ -172,7 +174,7 @@ export async function startGeminiLive(
   let resumeAttempts = 0
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null
   const playbackMicGuard = new GeminiPlaybackMicGuard(
-    (muted) => { mic.muted = muted },
+    (blocked) => { mic.muted = turns?.mode === 'automatic' ? paused || userMuted : blocked },
     () => player.remainingSeconds(),
   )
   player.onDrained = () => {
@@ -203,11 +205,26 @@ export async function startGeminiLive(
     turnHadUsage = false
   }
 
+  function interrupt() {
+    if (closed || reconnecting || !session || !turns?.takeFloor()) return
+    skipTail = generating
+    player.interrupt()
+    playbackMicGuard.releaseAfterInterruption()
+    if (manual && !activityOpen) {
+      session.sendRealtimeInput({ activityStart: {} })
+      activityOpen = true
+    }
+  }
+
   const startMic = () => {
     if (opts.captureMic === false || micStarted) return
     micStarted = true
     void mic.start(16000, (chunk, durationSec) => {
-      if (!session || reconnecting || closed || turns?.phase !== 'listening') return
+      if (!session || reconnecting || closed || userMuted || paused || !turns) return
+      const samples = turns.microphone(chunk, interrupt)
+      if (!samples) return
+      durationSec += (samples.length - chunk.length) / 16000
+      chunk = samples
       fallbackInputTokens += durationSec * 25
       let sum = 0
       for (let i = 0; i < chunk.length; i++) sum += chunk[i] * chunk[i]
@@ -414,16 +431,7 @@ export async function startGeminiLive(
   }
 
   return {
-    interruptInterviewer: () => {
-      if (closed || reconnecting || !session || !turns?.takeFloor()) return
-      skipTail = generating
-      player.interrupt()
-      playbackMicGuard.releaseAfterInterruption()
-      if (manual && !activityOpen) {
-        session.sendRealtimeInput({ activityStart: {} })
-        activityOpen = true
-      }
-    },
+    interruptInterviewer: interrupt,
     submitAnswer: () => {
       if (!session || closed || reconnecting || !activityOpen || !turns?.submit()) return false
       session.sendRealtimeInput({ activityEnd: {} })
@@ -431,9 +439,13 @@ export async function startGeminiLive(
       return true
     },
     setMuted: (muted) => {
+      turns?.resetDetection()
+      userMuted = muted
       playbackMicGuard.setUserMuted(muted)
     },
     setPaused: (nextPaused) => {
+      turns?.resetDetection()
+      paused = nextPaused
       if (nextPaused) {
         player.pause()
       } else {

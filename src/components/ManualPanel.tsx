@@ -205,7 +205,7 @@ const MANUAL_COPY: Record<UiLanguage, ManualCopy> = {
       bullets: [
         'The central orb reacts while the interview is running.',
         'Speak naturally; the interviewer listens and responds by voice.',
-        'Select “I want to speak” to interrupt the question.',
+        'In automatic mode, start speaking to interrupt. In manual mode, select “I want to speak”.',
         'Listen to each question and ask for clarification if needed. The transcript appears after the interview.',
       ],
       buttonsTitle: 'Controls',
@@ -354,7 +354,7 @@ const MANUAL_COPY: Record<UiLanguage, ManualCopy> = {
       bullets: [
         'O orbe central reage enquanto a entrevista roda.',
         'Fale naturalmente; o entrevistador ouve e responde por voz.',
-        'Toque em “Quero falar” para interromper a pergunta.',
+        'No modo automático, comece a falar para interromper. No manual, toque em “Quero falar”.',
         'Ouça cada pergunta e peça esclarecimentos se precisar. A transcrição aparece após a entrevista.',
       ],
       buttonsTitle: 'Controles',
