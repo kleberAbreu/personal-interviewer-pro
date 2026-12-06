@@ -48,6 +48,8 @@ Rules:
 3. Infer seniority from the JD and resume.
 4. Each question must target specific competencies.
 5. If Stress Mode is enabled, include pressure questions (difficult trade-offs, challenges to decisions).
+6. Each primary_question must ask for one thing the candidate can answer independently. If a draft asks about both a decision and its outcome, split it into separate entries with distinct question IDs. Keep related entries together.
+7. Plan each entry for a separate interviewer turn with a candidate answer in between. Leave time for follow-ups. If time is tight, omit lower-priority questions instead of combining them.
 
 Return ONLY valid JSON in exactly this format:
 {
@@ -346,9 +348,22 @@ export interface InterviewerPromptInput {
   extraInstructions: string
 }
 
+// Apply at session creation so existing templates, presets, and already-generated
+// plans get the same pacing without rewriting the user's saved instructions.
+const QUESTION_PACING: Record<Language, string> = {
+  'pt-BR': `Faça uma pergunta por vez. Depois da pergunta, termine sua fala e espere a resposta do candidato.
+Ao receber a resposta, escolha um único caminho: aprofundar um ponto do que acabou de ouvir ou passar à próxima pergunta do roteiro. Um aprofundamento ocupa todo o turno. Se mudar de tema, pode fazer uma transição breve e perguntar apenas sobre o novo tema.
+Se uma pergunta do roteiro ou das instruções adicionais pedir duas respostas independentes, faça apenas a primeira parte. Guarde a outra para um turno posterior, se ainda for relevante. Mesmo sob pressão de tempo, pule uma pergunta de menor prioridade em vez de juntar as duas.
+Se o candidato pedir para repetir ou esclarecer, reformule apenas a pergunta em aberto e espere. Não introduza outro assunto nessa fala.`,
+  'en-US': `Ask one question at a time. End your speaking turn immediately after the question and wait for the candidate's answer.
+After the answer, choose one path: probe a point in what you just heard or move to the next planned question. A follow-up takes the entire turn. When changing topics, you may give a brief transition and ask only about the new topic.
+If a question in the plan or additional instructions asks for two independent answers, ask only the first part. Save the other for a later turn if it is still relevant. Even under time pressure, skip a lower-priority question rather than combine the two.
+If the candidate asks for repetition or clarification, rephrase only the open question and wait. Do not introduce a new topic in that turn.`,
+}
+
 export function buildInterviewerPrompt(i: InterviewerPromptInput): string {
   const template = i.template.includes('{{EXTRA}}') || !i.extraInstructions ? i.template : i.template + '\n\n{{EXTRA}}'
-  return template
+  const prompt = template
     .replaceAll('{{LANGUAGE_RULES}}', languageRules(i.language))
     .replaceAll('{{DURATION}}', String(i.durationMinutes))
     .replaceAll('{{COMPANY_BRIEF}}', JSON.stringify(i.companyBrief))
@@ -356,4 +371,5 @@ export function buildInterviewerPrompt(i: InterviewerPromptInput): string {
     .replaceAll('{{PLAN}}', JSON.stringify(i.plan))
     .replaceAll('{{STRESS_MODE}}', i.stressMode ? STRESS_BLOCKS[i.language] : '')
     .replaceAll('{{EXTRA}}', () => i.extraInstructions ? `${EXTRA_LABELS[i.language]}:\n${i.extraInstructions}` : '')
+  return prompt + '\n\n' + QUESTION_PACING[i.language]
 }
