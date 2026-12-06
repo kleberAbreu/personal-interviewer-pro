@@ -64,14 +64,20 @@ export class MicCapture {
    * reamostra por software — mais confiável que forçar a taxa no AudioContext.
    */
   async start(targetRate: number, onChunk: (chunk: Float32Array, durationSec: number) => void): Promise<void> {
-    this.ctx = new AudioContext()
+    const ctx = this.ctx = new AudioContext()
     // Autoplay policy: o contexto pode nascer suspenso. Sem isto, onaudioprocess
     // nunca dispara e nenhum áudio é enviado (sintoma: "falo e nada acontece").
     if (this.ctx.state === 'suspended') await this.ctx.resume()
 
-    this.stream = await navigator.mediaDevices.getUserMedia({
+    if (this.ctx !== ctx) return
+    const stream = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
     })
+    if (this.ctx !== ctx) {
+      stream.getTracks().forEach(track => track.stop())
+      return
+    }
+    this.stream = stream
     const inRate = this.ctx.sampleRate
     this.source = this.ctx.createMediaStreamSource(this.stream)
     this.processor = this.ctx.createScriptProcessor(1024, 1, 1)

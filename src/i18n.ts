@@ -721,6 +721,14 @@ export function modelNote(lang: UiLanguage, provider: Provider, id: string, fall
 
 export function formatAppError(error: unknown, lang: UiLanguage, fallback: string): string {
   const codedErrors: Record<string, string> = {
+    VOICE_BROKER_UNAVAILABLE: liveCopy[lang].brokerUnavailable,
+    VOICE_CREDENTIAL_EXPIRED: liveCopy[lang].credentialExpired,
+    VOICE_CONNECT_TIMEOUT: lang === 'pt-BR' ? 'A OpenAI demorou para confirmar a conexão. Tente novamente.' : 'OpenAI took too long to confirm the connection. Try again.',
+    VOICE_CONNECTION_LOST: lang === 'pt-BR' ? 'A conexão de voz com a OpenAI caiu. Confira a conexão e tente novamente.' : 'The OpenAI voice connection dropped. Check your connection and try again.',
+    VOICE_NO_AUDIO: lang === 'pt-BR' ? 'A OpenAI não enviou o primeiro áudio. Tente novamente.' : 'OpenAI did not send the first audio. Try again.',
+    VOICE_MIC_TIMEOUT: lang === 'pt-BR' ? 'Confira se o navegador está aguardando a permissão do microfone e tente novamente.' : 'Check for a microphone permission prompt and try again.',
+    VOICE_MIC_DENIED: lang === 'pt-BR' ? 'Permita o acesso ao microfone nas configurações deste site e tente novamente.' : 'Allow microphone access in the site settings and try again.',
+    VOICE_MIC_MISSING: lang === 'pt-BR' ? 'Nenhum microfone disponível. Conecte um microfone e tente novamente.' : 'No microphone is available. Connect a microphone and try again.',
     RESEARCH_BRIEF_FAILED: appCopy[lang].errors.researchFailed,
     INTERVIEW_PLAN_FAILED: appCopy[lang].errors.planFailed,
     REPORT_INVALID: appCopy[lang].errors.reportInvalid,

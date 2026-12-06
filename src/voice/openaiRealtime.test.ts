@@ -27,123 +27,118 @@ describe('OpenAI Realtime usage parser', () => {
   })
 })
 
-describe('OpenAI WebRTC adapter', () => {
-  afterEach(() => vi.unstubAllGlobals())
+const mocks = vi.hoisted(() => ({
+  secret: vi.fn(), mic: { start: vi.fn(), stop: vi.fn(), muted: false },
+  player: { resume: vi.fn(), playPcm16: vi.fn(), pause: vi.fn(), remainingSeconds: vi.fn(), interrupt: vi.fn(), close: vi.fn() },
+}))
+vi.mock('./broker', () => ({ requestOpenAiClientSecret: mocks.secret }))
+vi.mock('./audio', async importOriginal => ({
+  ...await importOriginal<typeof import('./audio')>(),
+  MicCapture: class { constructor() { return mocks.mic } },
+  PcmPlayer: class { constructor() { return mocks.player } },
+}))
 
-  it('connects, configures GA events, handles controls, usage, barge-in, and end_interview', async () => {
-    const track = { enabled: true, stop: vi.fn() }
-    const stream = { getAudioTracks: () => [track], getTracks: () => [track] }
-    class MockDataChannel {
-      readyState = 'open'
-      sent: string[] = []
-      onopen: (() => void) | null = null
-      onmessage: ((event: { data: string }) => void) | null = null
-      onerror: (() => void) | null = null
-      send(value: string) { this.sent.push(value) }
-      close() {}
-      emit(value: unknown) { this.onmessage?.({ data: JSON.stringify(value) }) }
-    }
-    const channel = new MockDataChannel()
-    class MockPeerConnection {
-      connectionState = 'connected'
-      ontrack: ((event: { streams: unknown[] }) => void) | null = null
-      onconnectionstatechange: (() => void) | null = null
-      createDataChannel() { return channel }
-      addTrack() {}
-      async createOffer() { return { type: 'offer', sdp: 'offer-sdp' } }
-      async setLocalDescription() {}
-      async setRemoteDescription() { channel.onopen?.() }
-      close() { this.connectionState = 'closed' }
-    }
-    const audioInstances: MockAudio[] = []
-    class MockAudio {
-      autoplay = false
-      muted = false
-      srcObject: unknown = null
-      play = vi.fn(async () => {})
-      pause = vi.fn()
-      setAttribute() {}
-      constructor() { audioInstances.push(this) }
-    }
-    class MockAudioContext {
-      createAnalyser() {
-        return { fftSize: 256, getByteTimeDomainData: (samples: Uint8Array) => samples.fill(128) }
-      }
-      createMediaStreamSource() { return { connect() {}, disconnect() {} } }
-      async close() {}
-    }
-    vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: vi.fn(async () => stream) } })
-    vi.stubGlobal('RTCPeerConnection', MockPeerConnection)
-    vi.stubGlobal('Audio', MockAudio)
-    vi.stubGlobal('AudioContext', MockAudioContext)
-    vi.stubGlobal('requestAnimationFrame', vi.fn(() => 1))
-    vi.stubGlobal('cancelAnimationFrame', vi.fn())
-    vi.stubGlobal('fetch', vi.fn(async (input: string) => {
-      if (input === '/api/voice/openai/client-secret') {
-        return { ok: true, json: async () => ({ value: 'ephemeral', expiresAt: Math.floor(Date.now() / 1000) + 60 }) }
-      }
-      return { ok: true, text: async () => 'answer-sdp' }
-    }))
+class Socket {
+  static OPEN = 1
+  static latest: Socket | undefined
+  readyState = 1
+  bufferedAmount = 0
+  sent: string[] = []
+  onmessage?: (e: { data: string }) => void
+  onclose?: () => void
+  constructor() { Socket.latest = this }
+  close = vi.fn()
+  send(s: string) { this.sent.push(s) }
+  receive(e: object) { this.onmessage?.({ data: JSON.stringify(e) }) }
+  events() { return this.sent.map(s => JSON.parse(s)) }
+}
 
-    const onOpen = vi.fn()
-    const onUsage = vi.fn()
-    const onEndRequested = vi.fn()
-    const session = await startOpenAiRealtime({
-      model: 'gpt-realtime-2.1',
-      voiceName: 'marin',
-      systemInstruction: 'Interview the candidate.',
-      language: 'en-US',
-      durationMinutes: 15,
-      reasoningMode: 'balanced',
-      expressiveness: 'standard',
-    }, {
-      onOpen,
-      onAudioLevel: vi.fn(),
-      onTranscript: vi.fn(),
-      onEndRequested,
-      onError: vi.fn(),
-      onClose: vi.fn(),
-      onUsage,
-    })
-    const audio = audioInstances[0]
+function start(signal?: AbortSignal) {
+  vi.stubGlobal('WebSocket', Socket)
+  mocks.secret.mockResolvedValue({ value: 'temporary', expiresAt: Date.now() / 1000 + 60 })
+  const cb = { onOpen: vi.fn(), onAudioLevel: vi.fn(), onClose: vi.fn(), onUsage: vi.fn(),
+    onEndRequested: vi.fn(), onError: vi.fn(), onTranscript: vi.fn() }
+  const promise = startOpenAiRealtime({
+    model: 'gpt-realtime-2.1', voiceName: 'cedar', language: 'pt-BR', durationMinutes: 30,
+    systemInstruction: 'Say hello.', reasoningMode: 'balanced', expressiveness: 'standard', signal,
+  }, cb)
+  return { promise, cb }
+}
 
-    expect(onOpen).toHaveBeenCalledOnce()
-    const update = channel.sent.map((value) => JSON.parse(value)).find((event) => event.type === 'session.update')
-    expect(update.session.reasoning.effort).toBe('low')
-    expect(update.session.audio.input.transcription.model).toBe('gpt-transcribe')
-    expect(update.session.audio.input.turn_detection).toEqual({
-      type: 'server_vad',
-      threshold: 0.5,
-      silence_duration_ms: 700,
-      create_response: true,
-      interrupt_response: true,
-    })
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.useRealTimers()
+  vi.resetAllMocks()
+  Socket.latest = undefined
+})
 
-    session.setMuted(true)
-    expect(track.enabled).toBe(false)
-    session.setMuted(false)
-    session.setPaused(true)
-    expect(audio.pause).toHaveBeenCalled()
-    session.setPaused(false)
-    expect(track.enabled).toBe(true)
+it('starts only after the configured session is acknowledged and streams both directions', async () => {
+  const { promise, cb } = start()
+  await vi.waitFor(() => expect(Socket.latest).toBeDefined())
+  const ws = Socket.latest!
+  const capture = mocks.mic.start.mock.calls[0][1]
+  expect(mocks.mic.start.mock.calls[0][0]).toBe(24000)
+  ws.receive({ type: 'session.created' })
+  capture(new Float32Array([0.1]), 0.02)
+  expect(ws.events()).toHaveLength(1)
+  expect(ws.events()[0].session).toMatchObject({ reasoning: { effort: 'low' }, audio: { output: { voice: 'cedar' } } })
+  expect(cb.onOpen).not.toHaveBeenCalled()
+  ws.receive({ type: 'session.updated' })
+  ws.receive({ type: 'session.updated' })
+  const session = await promise
+  expect(cb.onOpen).toHaveBeenCalledOnce()
+  expect(ws.events().filter(e => e.type === 'response.create')).toHaveLength(1)
+  capture(new Float32Array([0.1]), 0.02)
+  expect(ws.events().at(-1).type).toBe('input_audio_buffer.append')
+  session.setPaused(true)
+  capture(new Float32Array([0.1]), 0.02)
+  session.setPaused(false)
+  session.setMuted(true)
+  capture(new Float32Array([0.1]), 0.02)
+  expect(ws.events().filter(e => e.type === 'input_audio_buffer.append')).toHaveLength(1)
+  expect(mocks.player.pause).toHaveBeenCalledOnce()
+  ws.receive({ type: 'response.output_audio.delta', item_id: 'a', delta: 'AQI=' })
+  expect(mocks.player.playPcm16).toHaveBeenCalledWith(new Uint8Array([1, 2]))
+  mocks.player.remainingSeconds.mockReturnValue(0.1)
+  ws.receive({ type: 'input_audio_buffer.speech_started' })
+  expect(ws.events().at(-1)).toMatchObject({ type: 'conversation.item.truncate', item_id: 'a', audio_end_ms: 0 })
+  ws.receive({ type: 'response.output_audio.delta', item_id: 'a', delta: 'AQI=' })
+  expect(mocks.player.playPcm16).toHaveBeenCalledOnce()
+  ws.receive({ type: 'conversation.item.input_audio_transcription.completed', transcript: 'Teste' })
+  expect(cb.onTranscript).toHaveBeenCalledWith('candidate', 'Teste')
+  ws.receive({ type: 'response.function_call_arguments.done', name: 'end_interview' })
+  expect(cb.onEndRequested).toHaveBeenCalledWith(0.1)
+  session.stop()
+  expect(mocks.mic.stop).toHaveBeenCalledOnce()
+  expect(ws.close).toHaveBeenCalledOnce()
+})
 
-    channel.emit({ type: 'input_audio_buffer.speech_started' })
-    expect(audio.muted).toBe(false)
-    channel.emit({ type: 'response.created' })
-    expect(audio.muted).toBe(false)
-    channel.emit({ type: 'output_audio_buffer.started' })
-    expect(audio.muted).toBe(false)
-    channel.emit({ type: 'input_audio_buffer.speech_started' })
-    expect(audio.muted).toBe(false)
-    channel.emit({ type: 'response.output_audio.delta', delta: 'audio' })
-    expect(audio.muted).toBe(false)
-    channel.emit({
-      type: 'response.done',
-      response: { usage: { input_tokens: 10, output_tokens: 20, input_token_details: { audio_tokens: 10 }, output_token_details: { audio_tokens: 20 } } },
-    })
-    expect(onUsage).toHaveBeenCalled()
-    channel.emit({ type: 'response.function_call_arguments.done', name: 'end_interview' })
-    expect(onEndRequested).toHaveBeenCalledWith(1.5)
-    session.stop()
-  })
+it('releases audio and reports an error when the websocket never confirms startup', async () => {
+  vi.useFakeTimers()
+  const { promise, cb } = start()
+  const failure = expect(promise).rejects.toThrow('VOICE_CONNECT_TIMEOUT')
+  await vi.advanceTimersByTimeAsync(30001)
+  await failure
+  expect(mocks.mic.stop).toHaveBeenCalledOnce()
+  expect(mocks.player.close).toHaveBeenCalledOnce()
+  expect(cb.onOpen).not.toHaveBeenCalled()
+})
+
+it('does not connect after cancellation while permission is pending', async () => {
+  let release!: () => void
+  mocks.mic.start.mockReturnValue(new Promise<void>(done => { release = done }))
+  const controller = new AbortController()
+  const { promise } = start(controller.signal)
+  controller.abort()
+  release()
+  await expect(promise).rejects.toMatchObject({ name: 'AbortError' })
+  expect(mocks.secret).not.toHaveBeenCalled()
+})
+
+it('closes the microphone when permission is denied and reports a specific error', async () => {
+  mocks.mic.start.mockRejectedValue(new DOMException('', 'NotAllowedError'))
+  const { promise } = start()
+  await expect(promise).rejects.toThrow('VOICE_MIC_DENIED')
+  expect(mocks.secret).not.toHaveBeenCalled()
+  expect(mocks.player.close).toHaveBeenCalledOnce()
 })

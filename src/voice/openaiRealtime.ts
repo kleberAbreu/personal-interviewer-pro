@@ -1,4 +1,5 @@
 import { supportsVoiceReasoning, VOICE_REASONING_EFFORT } from '../config/models'
+import { MicCapture, PcmPlayer, b64Decode, b64Encode, floatTo16BitPcmBytes, resamplePcm16 } from './audio'
 import type { VoiceUsage } from '../types'
 import { requestOpenAiClientSecret } from './broker'
 import type { VoiceCallbacks, VoiceSession, VoiceSessionOptions } from './types'
@@ -35,267 +36,210 @@ export function parseOpenAiUsage(event: unknown): VoiceUsage | null {
   }
 }
 
-function createAudioMeter(stream: MediaStream, onLevel: (level: number) => void): () => void {
-  const context = new AudioContext()
-  const analyser = context.createAnalyser()
-  analyser.fftSize = 256
-  const source = context.createMediaStreamSource(stream)
-  source.connect(analyser)
-  const samples = new Uint8Array(analyser.fftSize)
-  let frame = 0
-
-  const measure = () => {
-    analyser.getByteTimeDomainData(samples)
-    let sum = 0
-    for (const sample of samples) {
-      const centered = (sample - 128) / 128
-      sum += centered * centered
-    }
-    onLevel(Math.sqrt(sum / samples.length))
-    frame = requestAnimationFrame(measure)
-  }
-  measure()
-
-  return () => {
-    cancelAnimationFrame(frame)
-    source.disconnect()
-    void context.close()
+function sessionUpdate(opts: VoiceSessionOptions) {
+  const modelRef = { provider: 'openai' as const, model: opts.model }
+  return {
+    type: 'session.update',
+    session: {
+      type: 'realtime',
+      instructions: opts.systemInstruction,
+      output_modalities: ['audio'],
+      ...(supportsVoiceReasoning(modelRef)
+        ? { reasoning: { effort: VOICE_REASONING_EFFORT[opts.reasoningMode] } }
+        : {}),
+      audio: {
+        input: {
+          format: { type: 'audio/pcm', rate: 24000 },
+          turn_detection: {
+            type: 'server_vad',
+            threshold: 0.5,
+            silence_duration_ms: 700,
+            create_response: true,
+            interrupt_response: true,
+          },
+          transcription: { model: 'gpt-transcribe' },
+        },
+        output: { format: { type: 'audio/pcm', rate: 24000 }, voice: opts.voiceName },
+      },
+      ...(opts.enableEndTool === false ? {} : {
+        tools: [{
+          type: 'function',
+          name: 'end_interview',
+          description: 'Call immediately after the final goodbye when the interview is complete.',
+          parameters: { type: 'object', properties: {}, additionalProperties: false },
+        }],
+      }),
+    },
   }
 }
 
-export async function startOpenAiRealtime(
-  opts: VoiceSessionOptions,
-  cb: VoiceCallbacks,
-): Promise<VoiceSession> {
-  const secret = await requestOpenAiClientSecret(opts.model, opts.voiceName)
-  if (secret.expiresAt <= Math.floor(Date.now() / 1000)) throw new Error('VOICE_CREDENTIAL_EXPIRED')
-
-  const captureMic = opts.captureMic !== false
-  const stream = captureMic
-    ? await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-      })
-    : null
-  const track = stream?.getAudioTracks()[0]
-  const peer = new RTCPeerConnection()
-  const events = peer.createDataChannel('oai-events')
-  const remoteAudio = new Audio()
-  remoteAudio.autoplay = true
-  remoteAudio.setAttribute('playsinline', '')
+// Send PCM over the same TLS WebSocket as control events. Networks that cannot
+// establish a WebRTC media path can still carry both sides of the conversation.
+export async function startOpenAiRealtime(opts: VoiceSessionOptions, cb: VoiceCallbacks): Promise<VoiceSession> {
+  opts.signal?.throwIfAborted()
+  const mic = new MicCapture()
+  const player = new PcmPlayer()
+  player.resume()
+  let socket: WebSocket | undefined
+  let ready = false
   let closed = false
-  let opened = false
-  let endRequested = false
   let paused = false
   let muted = false
-  let lastResponseAt = performance.now()
-  let responseStartedAt = lastResponseAt
-  const stopMeter = stream ? createAudioMeter(stream, cb.onAudioLevel) : () => {}
+  let endRequested = false
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let lastMeter = 0
+  let inputSeconds = 0
+  let outputSeconds = 0
+  let currentAudio: { id: string; index: number; seconds: number } | undefined
+  let interruptedId: string | undefined
+  let resolveReady!: () => void
+  let rejectReady!: (reason: Error) => void
+  const handshake = new Promise<void>((resolve, reject) => { resolveReady = resolve; rejectReady = reject })
 
-  const playRemoteAudio = () => {
-    remoteAudio.muted = paused
-    if (closed || paused || !remoteAudio.srcObject) return
-    void remoteAudio.play().catch((error: unknown) => {
-      if (!closed && error instanceof DOMException && error.name === 'NotAllowedError') {
-        cb.onError('The browser blocked OpenAI audio playback. Allow audio for this site and try again.')
-      }
-    })
+  function send(event: unknown) {
+    if (socket?.readyState === WebSocket.OPEN && !closed) socket.send(JSON.stringify(event))
   }
-
-  if (track && stream) peer.addTrack(track, stream)
-  else peer.addTransceiver('audio', { direction: 'recvonly' })
-  peer.ontrack = (event) => {
-    remoteAudio.srcObject = event.streams[0]
-    playRemoteAudio()
-  }
-
-  const send = (value: unknown) => {
-    if (events.readyState === 'open') events.send(JSON.stringify(value))
-  }
-
-  events.onopen = () => {
+  function close() {
     if (closed) return
-    const modelRef = { provider: 'openai' as const, model: opts.model }
-    send({
-      type: 'session.update',
-      session: {
-        type: 'realtime',
-        instructions: opts.systemInstruction,
-        output_modalities: ['audio'],
-        ...(supportsVoiceReasoning(modelRef)
-          ? { reasoning: { effort: VOICE_REASONING_EFFORT[opts.reasoningMode] } }
-          : {}),
-        audio: {
-          input: {
-            turn_detection: {
-              type: 'server_vad',
-              threshold: 0.5,
-              silence_duration_ms: 700,
-              create_response: true,
-              interrupt_response: true,
-            },
-            transcription: { model: 'gpt-transcribe' },
-          },
-          output: { voice: opts.voiceName },
-        },
-        ...(opts.enableEndTool === false ? {} : {
-          tools: [{
-            type: 'function',
-            name: 'end_interview',
-            description: 'Call immediately after the final goodbye when the interview is complete.',
-            parameters: { type: 'object', properties: {}, additionalProperties: false },
-          }],
-        }),
-      },
-    })
-    if (opts.kickoff !== false) send({ type: 'response.create' })
-    opened = true
-    cb.onOpen()
+    closed = true
+    clearTimeout(timer)
+    opts.signal?.removeEventListener('abort', abort)
+    mic.stop()
+    player.close()
+    socket?.close()
   }
-
-  events.onmessage = (rawEvent) => {
+  function fail(message: string) {
     if (closed) return
-    let event: JsonObject
-    try {
-      event = JSON.parse(String(rawEvent.data)) as JsonObject
-    } catch {
-      return
-    }
-    const type = String(event.type ?? '')
-
-    if (type === 'response.created') {
-      responseStartedAt = performance.now()
-      // WebRTC carries audio on the remote media track. It does not guarantee
-      // granular audio-delta events on the data channel, so response.created
-      // is the reliable point to undo the local barge-in mute.
-      playRemoteAudio()
-    }
-
-    if (type === 'response.output_audio_transcript.done' || type === 'response.audio_transcript.done') {
-      const text = String(event.transcript ?? '').trim()
-      if (text) cb.onTranscript('interviewer', text)
-    }
-
-    if (type === 'conversation.item.input_audio_transcription.completed') {
-      const text = String(event.transcript ?? '').trim()
-      if (text) cb.onTranscript('candidate', text)
-    }
-
-    // Do not mute the remote track on speech_started. Realtime already handles
-    // interruption server-side, and a late/noisy VAD event (for example, from
-    // speaker echo) could otherwise silence the next response while its text
-    // transcript continues to arrive.
-    if (
-      type === 'output_audio_buffer.started' ||
-      type === 'response.output_audio.started' ||
-      type === 'response.output_audio.delta' ||
-      type === 'response.audio.started' ||
-      type === 'response.audio.delta'
-    ) {
-      playRemoteAudio()
-    }
-
-    if (type === 'response.function_call_arguments.done' && event.name === 'end_interview' && !endRequested) {
+    close()
+    if (ready) cb.onError(message)
+    else rejectReady(new Error(message))
+  }
+  function abort() {
+    close()
+    rejectReady(new DOMException('Connection cancelled', 'AbortError'))
+  }
+  function timeout(ms: number, code: string) {
+    clearTimeout(timer)
+    timer = setTimeout(() => fail(code), ms)
+  }
+  function finishInterview() {
+    if (!endRequested) {
       endRequested = true
-      cb.onEndRequested(1.5)
+      cb.onEndRequested(player.remainingSeconds())
     }
-
-    if (type === 'response.done') {
-      const usage = parseOpenAiUsage(event)
-      if (usage) {
-        cb.onUsage(usage)
-      } else {
-        const now = performance.now()
-        cb.onUsage({
-          inputAudioTokens: Math.round(Math.max(0, now - lastResponseAt) / 100),
-          outputAudioTokens: Math.round(Math.max(0, now - responseStartedAt) / 50),
-          inputTextTokens: 0,
-          outputTextTokens: 0,
-          cachedInputTokens: 0,
-          estimated: true,
-        })
+  }
+  function handle(event: JsonObject) {
+    switch (event.type) {
+      case 'session.created':
+        send(sessionUpdate(opts))
+        break
+      case 'session.updated':
+        if (ready) break
+        ready = true
+        clearTimeout(timer)
+        resolveReady()
+        cb.onOpen()
+        if (opts.kickoff !== false) {
+          timeout(30000, 'VOICE_NO_AUDIO')
+          send({ type: 'response.create' })
+        }
+        break
+      case 'response.output_audio.delta': {
+        if (event.item_id === interruptedId && interruptedId !== undefined) break
+        clearTimeout(timer)
+        const bytes = b64Decode(String(event.delta))
+        const seconds = bytes.length / 48000
+        if (!currentAudio || currentAudio.id !== event.item_id) {
+          currentAudio = { id: String(event.item_id), index: number(event.content_index), seconds: 0 }
+        }
+        currentAudio.seconds += seconds
+        outputSeconds += seconds
+        player.playPcm16(bytes)
+        cb.onAudioChunk?.(bytes)
+        break
       }
-      lastResponseAt = performance.now()
-      cb.onTurnComplete?.()
-
-      const output = asObject(event.response).output
-      if (Array.isArray(output) && output.some((item) => {
-        const candidate = asObject(item)
-        return candidate.type === 'function_call' && candidate.name === 'end_interview'
-      }) && !endRequested) {
-        endRequested = true
-        cb.onEndRequested(1.5)
+      case 'input_audio_buffer.speech_started': {
+        const queued = player.remainingSeconds()
+        if (currentAudio && queued > 0) {
+          interruptedId = currentAudio.id
+          player.interrupt()
+          send({ type: 'conversation.item.truncate', item_id: currentAudio.id, content_index: currentAudio.index,
+            audio_end_ms: Math.floor(Math.max(0, currentAudio.seconds - queued) * 1000) })
+        }
+        break
       }
+      case 'response.output_audio_transcript.done':
+      case 'conversation.item.input_audio_transcription.completed':
+        if (typeof event.transcript === 'string' && event.transcript.trim()) {
+          cb.onTranscript(event.type.startsWith('response.') ? 'interviewer' : 'candidate', event.transcript.trim())
+        }
+        break
+      case 'response.function_call_arguments.done':
+        if (event.name === 'end_interview') finishInterview()
+        break
+      case 'response.done': {
+        const response = asObject(event.response)
+        cb.onUsage(parseOpenAiUsage(event) ?? { inputAudioTokens: Math.round(inputSeconds * 10),
+          outputAudioTokens: Math.round(outputSeconds * 20), inputTextTokens: 0, outputTextTokens: 0, cachedInputTokens: 0, estimated: true })
+        inputSeconds = outputSeconds = 0
+        if (response.status === 'failed') {
+          fail(String(asObject(asObject(response.status_details).error).message || 'VOICE_NO_AUDIO'))
+          break
+        }
+        if (Array.isArray(response.output) && response.output.some(item => asObject(item).name === 'end_interview')) finishInterview()
+        if (response.status !== 'cancelled') cb.onTurnComplete?.()
+        break
+      }
+      case 'error':
+        fail(String(asObject(event.error).message || 'VOICE_CONNECTION_LOST'))
+        break
     }
-
-    if (type === 'error') {
-      cb.onError(String(asObject(event.error).message || 'OpenAI Realtime API error'))
-    }
   }
 
-  events.onerror = () => {
-    if (!closed) cb.onError('OpenAI Realtime event channel failed.')
-  }
-  peer.onconnectionstatechange = () => {
-    console.debug('[voice] OpenAI connection state', { state: peer.connectionState })
-    if (closed) return
-    if (peer.connectionState === 'failed' || peer.connectionState === 'disconnected') {
-      cb.onError('OpenAI Realtime connection was interrupted.')
-    }
-    if (peer.connectionState === 'closed') cb.onClose()
-  }
-
-  try {
-    const offer = await peer.createOffer()
-    await peer.setLocalDescription(offer)
-    const response = await fetch('https://api.openai.com/v1/realtime/calls', {
-      method: 'POST',
-      body: offer.sdp,
-      headers: {
-        Authorization: `Bearer ${secret.value}`,
-        'Content-Type': 'application/sdp',
-      },
-    })
-    if (!response.ok) throw new Error(`OpenAI WebRTC negotiation failed (${response.status}).`)
-    await peer.setRemoteDescription({ type: 'answer', sdp: await response.text() })
-  } catch (error) {
-    stopMeter()
-    stream?.getTracks().forEach((item) => item.stop())
-    peer.close()
-    throw error
-  }
-
-  return {
-    setMuted: (nextMuted) => {
-      muted = nextMuted
-      if (track) track.enabled = !muted && !paused
-    },
-    setPaused: (nextPaused) => {
-      paused = nextPaused
-      if (track) track.enabled = !muted && !paused
-      remoteAudio.muted = paused
-      if (paused) remoteAudio.pause()
-      else playRemoteAudio()
-    },
-    sendText: (value) => {
-      send({
-        type: 'conversation.item.create',
-        item: { type: 'message', role: 'user', content: [{ type: 'input_text', text: value }] },
+  async function connect() {
+    if (opts.captureMic !== false) {
+      timeout(45000, 'VOICE_MIC_TIMEOUT')
+      await mic.start(24000, (samples, seconds) => {
+        if (!ready || closed || muted || paused) return
+        if (performance.now() - lastMeter > 80) {
+          lastMeter = performance.now()
+          cb.onAudioLevel(Math.sqrt(samples.reduce((sum, x) => sum + x * x, 0) / samples.length))
+        }
+        if (socket && socket.bufferedAmount > 192000) return fail('VOICE_CONNECTION_LOST')
+        inputSeconds += seconds
+        send({ type: 'input_audio_buffer.append', audio: b64Encode(floatTo16BitPcmBytes(samples)) })
       })
+      if (closed) return
+    }
+    timeout(30000, 'VOICE_CONNECT_TIMEOUT')
+    const secret = await requestOpenAiClientSecret(opts.model, opts.voiceName)
+    if (closed) return
+    if (secret.expiresAt <= Date.now() / 1000) throw new Error('VOICE_CREDENTIAL_EXPIRED')
+    socket = new WebSocket('wss://api.openai.com/v1/realtime?model=' + encodeURIComponent(opts.model),
+      ['realtime', 'openai-insecure-api-key.' + secret.value])
+    socket.onmessage = raw => {
+      if (closed) return
+      try { handle(JSON.parse(raw.data)) } catch { fail('VOICE_CONNECTION_LOST') }
+    }
+    socket.onclose = socket.onerror = () => fail('VOICE_CONNECTION_LOST')
+  }
+  opts.signal?.addEventListener('abort', abort, { once: true })
+  void connect().catch(e => fail(e?.name === 'NotAllowedError' ? 'VOICE_MIC_DENIED'
+    : e?.name === 'NotFoundError' ? 'VOICE_MIC_MISSING' : String(e?.message || 'VOICE_CONNECTION_LOST')))
+  await handshake
+  return {
+    setMuted: value => { muted = value; mic.muted = muted || paused },
+    setPaused: value => {
+      paused = value
+      mic.muted = muted || paused
+      if (paused) player.pause()
+      else player.resume()
+    },
+    sendText: text => {
+      send({ type: 'conversation.item.create', item: { type: 'message', role: 'user', content: [{ type: 'input_text', text }] } })
       send({ type: 'response.create' })
     },
-    sendAudio: () => {
-      // Raw PCM routing is used only by the Gemini dual-live spectator engine.
-    },
-    stop: () => {
-      if (closed) return
-      closed = true
-      stopMeter()
-      stream?.getTracks().forEach((item) => item.stop())
-      events.close()
-      peer.close()
-      remoteAudio.pause()
-      remoteAudio.srcObject = null
-      if (opened) cb.onClose()
-    },
+    sendAudio: pcm => { if (!paused) send({ type: 'input_audio_buffer.append', audio: b64Encode(resamplePcm16(pcm, 16000, 24000)) }) },
+    stop: () => { if (!closed) { close(); cb.onClose() } },
   }
 }
