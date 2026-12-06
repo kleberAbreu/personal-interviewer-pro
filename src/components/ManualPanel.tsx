@@ -1,3 +1,4 @@
+import { publicAccess } from '../publicAccess'
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 import {
@@ -137,7 +138,7 @@ const MANUAL_COPY: Record<UiLanguage, ManualCopy> = {
       title: 'How it works',
       lead: 'Use the app as a private interview practice room: paste a role, speak with an AI interviewer, and get an evidence-based report.',
       oneLine: 'Paste the job description, run a voice interview, and use the feedback to practice before the real interview.',
-      publicRepo: 'This public repository is source code for study, portfolio, and local use. There is no official hosted public demo. A hosted multi-user version needs a backend/proxy, usage limits, and temporary credentials for real-time voice.',
+      publicRepo: 'The public app requires your own API keys. You can also run the open-source application locally.',
       stepsTitle: 'Four steps',
       steps: [
         'Add your OpenAI key in Settings for a standard interview.',
@@ -156,18 +157,18 @@ const MANUAL_COPY: Record<UiLanguage, ManualCopy> = {
     },
     keys: {
       title: 'API keys',
-      lead: 'Voice and text credentials follow separate local paths.',
+      lead: publicAccess ? 'Use your own provider account.' : 'Voice and text credentials follow separate local paths.',
       explanation: 'One OpenAI key covers direct GPT text and Realtime voice. Choose OpenRouter models to bill OpenRouter instead. Gemini powers Google voice and spectator audio.',
       cost: 'The app is free, but providers charge for usage. The running estimate appears in the app so you can watch costs.',
       stepsTitle: 'How to add keys',
-      steps: ['Start both the app and broker with npm run dev.', 'Open Settings -> API keys.', 'Add OpenAI for text and voice.', 'Use the save button to add or replace voice keys; use the trash icon to remove one.', 'Check the configured status before starting.'],
+      steps: publicAccess ? ['Open Set up my keys.', 'Paste your OpenAI key and select Done. Reloading clears the keys.'] : ['Start both the app and broker with npm run dev.', 'Open Settings -> API keys.', 'Add OpenAI for text and voice.', 'Use the save button to add or replace voice keys; use the trash icon to remove one.', 'Check the configured status before starting.'],
       providersTitle: 'Where to get keys',
       providers: [
-        { name: 'Google Gemini', url: 'aistudio.google.com/apikey', what: 'Gemini Live and spectator TTS through the local broker.' },
+        { name: 'Google Gemini', url: 'aistudio.google.com/apikey', what: 'Gemini Live and spectator TTS through the voice service.' },
         { name: 'OpenAI', url: 'platform.openai.com/api-keys', what: 'Direct GPT text and Realtime voice.' },
         { name: 'OpenRouter', url: 'openrouter.ai/keys', what: 'Browser BYOK key for Researcher, Planner, Analyst, and AI Candidate text models.' },
       ],
-      privacy: 'Voice keys exist briefly in the password fields, are saved by the local broker, and never enter localStorage or return to the app. OpenRouter keys remain in this browser. Job descriptions, resumes, audio, transcripts, and reports are sent to the selected providers. Do not paste confidential documents, secrets, or sensitive personal data.',
+      privacy: publicAccess ? 'Keys stay in this tab until reload. The server forwards OpenAI and Google requests without saving keys. OpenRouter requests go directly to the provider. Your account pays for usage. Drafts and saved interviews remain in this browser.' : 'Voice keys exist briefly in the password fields, are saved by the local broker, and never enter localStorage or return to the app. OpenRouter keys remain in this browser. Job descriptions, resumes, audio, transcripts, and reports are sent to the selected providers. Do not paste confidential documents, secrets, or sensitive personal data.',
     },
     paths: {
       title: 'Which path to use',
@@ -251,13 +252,13 @@ const MANUAL_COPY: Record<UiLanguage, ManualCopy> = {
       ],
       faqTitle: 'Frequently asked questions',
       faqs: [
-        { q: 'I cannot hear the interviewer.', a: 'Check microphone permission, output volume, and the local voice broker status.' },
+        { q: 'I cannot hear the interviewer.', a: 'Check microphone permission, output volume, and the voice settings.' },
         { q: 'The app says a voice key is missing.', a: 'Open Settings -> API keys and add the selected voice provider key.' },
         { q: 'How do I use OpenAI credits?', a: 'In Settings → Models select direct OpenAI. Models labeled OpenRouter use separate billing.' },
-        { q: 'Can I replace or remove a saved voice key?', a: 'Yes. Enter a new value and save to replace it, or use the trash icon beside a configured provider to remove it.' },
+        { q: 'Can I replace or remove a saved voice key?', a: publicAccess ? 'Use the browser with your own keys. Reload to clear them.' : 'Yes. Enter a new value and save to replace it, or use the trash icon beside a configured provider to remove it.' },
         { q: 'Should I choose Latest or a fixed model?', a: 'Use Latest for automatic family upgrades. Use a named release when reproducibility and stable behavior matter more.' },
         { q: 'Can I paste any resume or role?', a: 'Avoid confidential material, trade secrets, and sensitive personal data because providers process the session data.' },
-        { q: 'Do I need to install anything?', a: 'Yes. Use Node.js 22.12+ with npm run dev, or use the local installer and the interview-pro command.' },
+        { q: 'Do I need to install anything?', a: publicAccess ? 'Use the browser with your own keys. Reload to clear them.' : 'Yes. Use Node.js 22.12+ with npm run dev, or use the local installer and the interview-pro command.' },
       ],
       closing: 'Configure a key, paste a role, speak with the interviewer, read the report, and repeat until you feel ready.',
     },
@@ -286,7 +287,7 @@ const MANUAL_COPY: Record<UiLanguage, ManualCopy> = {
       title: 'Como funciona',
       lead: 'Use o app como uma sala privada de treino: cole uma vaga, converse por voz com uma IA e receba um relatorio baseado em evidencias.',
       oneLine: 'Cole a descricao da vaga, faca uma entrevista por voz e use o feedback para praticar antes da entrevista real.',
-      publicRepo: 'Este repositorio publico e codigo-fonte para estudo, portfolio e uso local. Nao ha demo publica oficial hospedada. Uma versao online multiusuario precisa de backend/proxy, limites de uso e credenciais temporarias para voz em tempo real.',
+      publicRepo: 'A versão pública usa suas próprias chaves de API. Você também pode executar o código aberto no seu computador.',
       stepsTitle: 'Quatro passos',
       steps: [
         'Cadastre a chave OpenAI nas configurações para uma entrevista normal.',
@@ -305,18 +306,18 @@ const MANUAL_COPY: Record<UiLanguage, ManualCopy> = {
     },
     keys: {
       title: 'Chaves de API',
-      lead: 'As credenciais de voz e texto seguem caminhos locais separados.',
+      lead: publicAccess ? 'Use sua própria conta do provedor.' : 'As credenciais de voz e texto seguem caminhos locais separados.',
       explanation: 'Uma chave OpenAI atende texto GPT direto e voz Realtime. Modelos via OpenRouter usam o saldo da OpenRouter. Gemini fornece voz Google e áudio da candidata.',
       cost: 'O app e gratuito, mas os provedores cobram pelo uso. O custo estimado aparece no app para voce acompanhar.',
       stepsTitle: 'Como adicionar chaves',
-      steps: ['Inicie app e broker com npm run dev.', 'Abra Configuracoes -> Chaves de API.', 'Adicione OpenAI para texto e voz.', 'Use o botao de salvar para incluir ou substituir chaves de voz; use o icone de lixeira para remover uma.', 'Confira o status configurado antes de comecar.'],
+      steps: publicAccess ? ['Abra Configurar minhas chaves.', 'Cole sua chave da OpenAI e clique em Concluir. Ao recarregar, informe a chave novamente.'] : ['Inicie app e broker com npm run dev.', 'Abra Configuracoes -> Chaves de API.', 'Adicione OpenAI para texto e voz.', 'Use o botao de salvar para incluir ou substituir chaves de voz; use o icone de lixeira para remover uma.', 'Confira o status configurado antes de comecar.'],
       providersTitle: 'Onde pegar cada chave',
       providers: [
-        { name: 'Google Gemini', url: 'aistudio.google.com/apikey', what: 'Gemini Live e TTS do modo espectador pelo broker local.' },
+        { name: 'Google Gemini', url: 'aistudio.google.com/apikey', what: 'Gemini Live e TTS do modo espectador pelo serviço de voz.' },
         { name: 'OpenAI', url: 'platform.openai.com/api-keys', what: 'Texto GPT direto e voz Realtime.' },
         { name: 'OpenRouter', url: 'openrouter.ai/keys', what: 'Chave BYOK no navegador para Pesquisador, Planejador, Analista e texto da IA Candidata.' },
       ],
-      privacy: 'As chaves de voz existem brevemente nos campos de senha, sao salvas pelo broker local e nunca entram no localStorage nem retornam ao app. As chaves OpenRouter permanecem neste navegador. Vaga, CV, audio, transcricao e relatorio sao enviados aos provedores escolhidos. Nao cole documentos confidenciais, segredos ou dados pessoais sensiveis.',
+      privacy: publicAccess ? 'As chaves ficam na aba até recarregar. O servidor encaminha pedidos à OpenAI e ao Google sem salvar chaves. O navegador acessa a OpenRouter diretamente. O consumo é cobrado na sua conta. Rascunhos e entrevistas salvas ficam no navegador.' : 'As chaves de voz existem brevemente nos campos de senha, sao salvas pelo serviço de voz e nunca entram no localStorage nem retornam ao app. As chaves OpenRouter permanecem neste navegador. Vaga, CV, audio, transcricao e relatorio sao enviados aos provedores escolhidos. Nao cole documentos confidenciais, segredos ou dados pessoais sensiveis.',
     },
     paths: {
       title: 'Qual caminho usar',
@@ -400,13 +401,13 @@ const MANUAL_COPY: Record<UiLanguage, ManualCopy> = {
       ],
       faqTitle: 'Perguntas frequentes',
       faqs: [
-        { q: 'Nao ouco o entrevistador.', a: 'Confira permissao de microfone, volume de saida e o status do broker local.' },
+        { q: 'Nao ouco o entrevistador.', a: 'Confira permissao de microfone, volume de saida e as configurações de voz.' },
         { q: 'O app diz que falta uma chave de voz.', a: 'Abra Configuracoes -> Chaves de API e adicione a chave do provedor de voz selecionado.' },
         { q: 'Como usar meus créditos da OpenAI?', a: 'Em Configurações → Modelos, selecione OpenAI direta. Modelos marcados OpenRouter têm cobrança separada.' },
-        { q: 'Posso substituir ou remover uma chave de voz salva?', a: 'Sim. Digite um novo valor e salve para substituir, ou use o icone de lixeira ao lado do provedor configurado para remover.' },
+        { q: 'Posso substituir ou remover uma chave de voz salva?', a: publicAccess ? 'Use o navegador com suas próprias chaves. Recarregue para limpá-las.' : 'Sim. Digite um novo valor e salve para substituir, ou use o icone de lixeira ao lado do provedor configurado para remover.' },
         { q: 'Devo escolher Latest ou um modelo fixo?', a: 'Use Latest para receber atualizacoes automaticas da familia. Use uma versao nomeada quando reproducibilidade e comportamento estavel forem mais importantes.' },
         { q: 'Posso colar qualquer CV ou vaga?', a: 'Evite material confidencial, segredos comerciais e dados pessoais sensiveis, pois os provedores processam os dados da sessao.' },
-        { q: 'Preciso instalar algo?', a: 'Sim. Use Node.js 22.12+ com npm run dev ou o instalador local com o comando interview-pro.' },
+        { q: 'Preciso instalar algo?', a: publicAccess ? 'Use o navegador com suas próprias chaves. Recarregue para limpá-las.' : 'Sim. Use Node.js 22.12+ com npm run dev ou o instalador local com o comando interview-pro.' },
       ],
       closing: 'Configure uma chave, cole uma vaga, converse com o entrevistador, leia o relatorio e repita ate se sentir pronto.',
     },

@@ -9,6 +9,7 @@ lerna-debug.log*
 
 node_modules
 dist
+dist-visitor
 dist-ssr
 *.local
 .playwright-cli/

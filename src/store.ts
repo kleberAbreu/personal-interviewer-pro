@@ -1,3 +1,4 @@
+import { publicAccess } from './publicAccess'
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import {
@@ -103,10 +104,10 @@ export const useSettings = create<SettingsState>()(
     (set) => ({
       keys: { openrouter: '' },
       models: { ...DEFAULT_MODELS },
-      interviewerTemplate: DEFAULT_INTERVIEWER_TEMPLATE,
+      interviewerTemplate: publicAccess ? DEFAULT_INTERVIEWER_TEMPLATES['pt-BR'] : DEFAULT_INTERVIEWER_TEMPLATE,
       extraInstructions: '',
       usdToBrl: 5.8,
-      uiLanguage: 'en-US',
+      uiLanguage: publicAccess ? 'pt-BR' : 'en-US',
       candidateEngine: DEFAULT_CANDIDATE_ENGINE,
       candidateVoice: DEFAULT_CANDIDATE_VOICE,
       candidateTtsModel: DEFAULT_CANDIDATE_TTS_MODEL,
@@ -127,7 +128,9 @@ export const useSettings = create<SettingsState>()(
       resetInterviewerTemplate: () => set((s) => ({ interviewerTemplate: DEFAULT_INTERVIEWER_TEMPLATES[s.uiLanguage] })),
     }),
     {
-      name: 'pip-settings-v1',
+      name: publicAccess ? 'pip-visitor-settings-v1' : 'pip-settings-v1',
+      partialize: state => publicAccess ? { ...state, keys: { openrouter: '' } } : state,
+      merge: (saved, current) => ({ ...current, ...saved as Partial<SettingsState>, ...(publicAccess ? { keys: { openrouter: '' } } : {}) }),
       version: 9,
       migrate: migrateSettingsState,
     },

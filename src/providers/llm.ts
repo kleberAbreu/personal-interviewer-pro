@@ -1,3 +1,4 @@
+import { apiPath, visitorHeaders } from '../publicAccess'
 import type { ApiKeys, ModelRef, TokenUsage } from '../types'
 import { sanitizeErrorMessage } from '../lib/errors'
 
@@ -67,10 +68,11 @@ async function completions(ref: ModelRef, keys: ApiKeys, body: CompletionBody): 
     headers['HTTP-Referer'] = APP_REFERER
     headers['X-Title'] = APP_TITLE
   }
-  const res = await fetch(direct ? '/api/text/openai' : `${OPENROUTER_BASE_URL}/chat/completions`, {
+  const res = await fetch(direct ? apiPath('/api/text/openai') : `${OPENROUTER_BASE_URL}/chat/completions`, {
+    redirect: 'error',
     signal: AbortSignal.timeout(direct ? 255000 : 120000),
     method: 'POST',
-    headers,
+    headers: direct ? { ...headers, ...visitorHeaders('openai') } : headers,
     body: JSON.stringify(body),
   })
 

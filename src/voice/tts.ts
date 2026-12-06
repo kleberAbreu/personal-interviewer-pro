@@ -1,3 +1,4 @@
+import { apiPath, visitorHeaders } from '../publicAccess'
 import { b64Decode, PcmPlayer, resamplePcm16 } from './audio'
 
 export function decodeTtsAudio(bytes: Uint8Array, mimeType: string, sampleRate: number): Uint8Array {
@@ -45,9 +46,10 @@ export class TtsSpeaker {
    * liberar o próximo turno depois que a candidata acabou de falar.
    */
   async speak(req: TtsRequest): Promise<number> {
-    const response = await fetch('/api/voice/gemini/tts', {
+    const response = await fetch(apiPath('/api/voice/gemini/tts'), {
+      redirect: 'error',
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...visitorHeaders('gemini') },
       body: JSON.stringify(req),
     })
     const body = await response.json().catch(() => ({})) as { audio?: string; error?: string; mimeType?: string; sampleRate?: number }

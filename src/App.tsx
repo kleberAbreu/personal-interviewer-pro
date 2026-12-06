@@ -1,3 +1,4 @@
+import { publicAccess, visitorKeys } from './publicAccess'
 import { lazy, Suspense, useState } from 'react'
 import { AudioLines, BookOpen, BrainCircuit, CheckCircle2, Languages, Settings } from 'lucide-react'
 import { runAnalyst, runPlanner, runResearcher } from './agents/agents'
@@ -30,6 +31,7 @@ function LazyFallback() {
 
 export default function App() {
   const settings = useSettings()
+  const hasVisitorKey = visitorKeys(s => Boolean(s.openai))
   const lang = settings.uiLanguage
   const t = appCopy[lang]
   const [step, setStep] = useState<AppStep>('setup')
@@ -198,6 +200,17 @@ export default function App() {
           </div>
         )}
 
+        {publicAccess && step === 'setup' && <aside className="workspace mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-slate-900/95 px-5 py-3 text-sm">
+          <div>
+            <a className="text-xs text-emerald-300 hover:underline" href="/projetos/personal-interviewer/">
+              {lang === 'pt-BR' ? '← Portfólio de Kleber Abreu' : '← Kleber Abreu’s portfolio'}
+            </a>
+            <p>{hasVisitorKey
+              ? (lang === 'pt-BR' ? 'Chave da OpenAI informada nesta aba. O uso é cobrado na sua conta.' : 'OpenAI key entered in this tab. Usage is billed to your account.')
+              : (lang === 'pt-BR' ? 'Use sua chave da OpenAI para treinar. O consumo será cobrado na sua conta.' : 'Use your own OpenAI key to practice. Usage is billed to your account.')}</p>
+          </div>
+          <Button onClick={() => setShowSettings(true)}>{lang === 'pt-BR' ? 'Configurar minhas chaves' : 'Set up my keys'}</Button>
+        </aside>}
         {step === 'setup' && <SetupForm onStart={handleStart} />}
 
         {step === 'preparing' && (

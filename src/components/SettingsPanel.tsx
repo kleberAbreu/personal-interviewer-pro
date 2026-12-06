@@ -1,3 +1,5 @@
+import { publicAccess } from '../publicAccess'
+import { VisitorKeys } from './VisitorKeys'
 import PromptEditor from './PromptEditor'
 import { useEffect, useState } from 'react'
 import { Check, KeyRound, MessageSquareText, Receipt, Save, Server, Sparkles, Trash2, X } from 'lucide-react'
@@ -53,7 +55,7 @@ export default function SettingsPanel({ onClose }: { onClose: () => void }) {
           ))}
         </div>
         <div className="p-6 max-h-[65vh] overflow-y-auto">
-          {tab === 'keys' && <KeysTab />}
+          {tab === 'keys' && (publicAccess ? <VisitorKeys /> : <KeysTab />)}
           {tab === 'models' && <ModelsTab />}
           {tab === 'prompt' && <PromptEditor />}
           {tab === 'cost' && <CostTab />}

@@ -178,7 +178,7 @@ export function buildGeminiAuthTokenRequest(
   }
 }
 
-function sendJson(response: ServerResponse, status: number, value: unknown): void {
+export function sendJson(response: ServerResponse, status: number, value: unknown): void {
   response.writeHead(status, {
     'Cache-Control': 'no-store',
     'Content-Type': 'application/json; charset=utf-8',
@@ -197,7 +197,7 @@ function isLoopbackOrigin(origin: string | undefined): boolean {
   }
 }
 
-async function readJson(request: IncomingMessage, limit = MAX_BODY_BYTES): Promise<unknown> {
+export async function readJson(request: IncomingMessage, limit = MAX_BODY_BYTES): Promise<unknown> {
   const chunks: Buffer[] = []
   let size = 0
   for await (const chunk of request) {
@@ -213,10 +213,11 @@ async function readJson(request: IncomingMessage, limit = MAX_BODY_BYTES): Promi
   }
 }
 
-async function createOpenAiSecret(env: BrokerEnvironment, value: unknown): Promise<{ value: string; expiresAt: number }> {
+export async function createOpenAiSecret(env: BrokerEnvironment, value: unknown): Promise<{ value: string; expiresAt: number }> {
   if (!env.OPENAI_API_KEY) throw new Error('OpenAI voice is not configured in .env.local.')
   const { model, voice } = validateOpenAiRequest(value)
   const providerResponse = await fetch('https://api.openai.com/v1/realtime/client_secrets', {
+    redirect: 'error',
     signal: AbortSignal.timeout(25000),
     method: 'POST',
     headers: {
@@ -239,11 +240,12 @@ async function createOpenAiSecret(env: BrokerEnvironment, value: unknown): Promi
   return { value: body.value, expiresAt: body.expires_at }
 }
 
-async function createGeminiToken(env: BrokerEnvironment, value: unknown): Promise<{ token: string; expiresAt: string }> {
+export async function createGeminiToken(env: BrokerEnvironment, value: unknown): Promise<{ token: string; expiresAt: string }> {
   if (!env.GEMINI_API_KEY) throw new Error('Gemini voice is not configured in .env.local.')
   const { model, durationMinutes } = validateGeminiRequest(value)
   const tokenRequest = buildGeminiAuthTokenRequest(model, durationMinutes)
   const providerResponse = await fetch('https://generativelanguage.googleapis.com/v1beta/auth_tokens', {
+    redirect: 'error',
     signal: AbortSignal.timeout(25000),
     method: 'POST',
     headers: {
@@ -259,13 +261,14 @@ async function createGeminiToken(env: BrokerEnvironment, value: unknown): Promis
   return { token: body.name, expiresAt: body.expireTime ?? tokenRequest.expireTime }
 }
 
-async function createGeminiSpeech(env: BrokerEnvironment, value: unknown): Promise<{ audio: string; mimeType: string; sampleRate: number }> {
+export async function createGeminiSpeech(env: BrokerEnvironment, value: unknown): Promise<{ audio: string; mimeType: string; sampleRate: number }> {
   if (!env.GEMINI_API_KEY) throw new Error('Gemini voice is not configured in .env.local.')
   const { model, voiceName, text } = validateGeminiTtsRequest(value)
   const providerResponse = await fetch(
     `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
     {
       method: 'POST',
+      redirect: 'error',
       signal: AbortSignal.timeout(60000),
       headers: {
         'Content-Type': 'application/json',

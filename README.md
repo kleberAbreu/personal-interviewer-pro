@@ -1,15 +1,12 @@
 # Personal Interviewer Pro
 
-Source-only, multi-provider AI interview practice app. Paste a job description,
+Open-source, multi-provider AI interview practice app. Paste a job description,
 run a real-time voice interview, and receive an evidence-based performance
 report with strengths, gaps, transcript quotes, and a two-week practice plan.
 Spectator mode can also run an AI candidate from your resume while you listen to
 the interview and compare its answers with your own practice sessions.
 
-> This public repository is intended for study, portfolio, and local use. There
-> is no official hosted demo. A public multi-user deployment needs its own
-> authenticated backend, abuse controls, spend limits, and ephemeral voice
-> credentials.
+> [Try it online](https://www.kleberabreu.com.br/interviwerpro/) with your own provider keys, or run it locally. The hosted version clears keys on reload.
 
 ## Getting started with providers
 
@@ -147,3 +144,9 @@ Run the Playwright callback in `scripts/check-audio-only.js` against a fresh
 English-language browser context on local Vite. It mocks the providers and checks
 that questions stay out of preparation, live and paused screens in both modes,
 then verifies that the analyst and final transcript receive the conversation.
+
+## Public visitor deployment
+
+[Open the hosted app](https://www.kleberabreu.com.br/interviwerpro/). Visitors pay their own providers. Keys live in tab memory until cleared or reloaded. OpenAI and Google requests pass through the HTTPS server with the visitor's key per request. OpenRouter is called directly. Drafts, résumés and saved plans remain in browser storage. Avoid confidential inputs.
+
+Build with `npm run build:visitor` and serve only `dist-visitor/`. The isolated service in `deploy/interviwer-visitor.service` runs without credentials. Include the rate zone in the nginx HTTP context and `deploy/interviwerpro.conf` in the canonical HTTPS server. Never proxy the public route to the private broker, copy a private environment file or inject provider keys at build time.
