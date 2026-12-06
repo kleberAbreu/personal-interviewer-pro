@@ -183,7 +183,7 @@ export const appCopy = {
       dualLive: 'sessão Gemini Live dupla (experimental)',
       blocks: 'Blocos',
       prepCost: 'Custo de preparação:',
-      start: 'Comecar entrevista',
+      start: 'Começar entrevista',
       neutral: 'Neutro',
     },
   },

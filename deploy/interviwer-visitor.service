@@ -1,0 +1,25 @@
+[Unit]
+Description=Personal Interviewer public visitor requests
+After=network.target
+
+[Service]
+DynamicUser=yes
+WorkingDirectory=/opt/interviwer-visitor/current
+ExecStart=/usr/bin/node --import tsx server/visitor.ts
+Environment=NODE_ENV=production TSX_DISABLE_CACHE=1
+UnsetEnvironment=OPENAI_API_KEY GEMINI_API_KEY OPENROUTER_API_KEY
+Restart=on-failure
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+InaccessiblePaths=-/var/lib/personal-interviewer-pro -/opt/personal-interviewer-pro
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LimitCORE=0
+MemoryMax=512M
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

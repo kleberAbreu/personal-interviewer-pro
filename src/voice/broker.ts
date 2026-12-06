@@ -1,3 +1,4 @@
+import { apiPath, publicAccess, visitorHeaders, visitorKeys } from '../publicAccess'
 import { sanitizeErrorMessage } from '../lib/errors'
 
 export interface VoiceBrokerStatus {
@@ -23,10 +24,11 @@ interface GeminiTokenResponse {
 async function brokerRequest<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response
   try {
-    response = await fetch(path, {
+    response = await fetch(apiPath(path), {
+      redirect: 'error',
       signal: AbortSignal.timeout(30000),
       ...init,
-      headers: { 'Content-Type': 'application/json', ...init?.headers },
+      headers: { 'Content-Type': 'application/json', ...init?.headers, ...visitorHeaders(path.includes('/gemini/') ? 'gemini' : 'openai') },
     })
   } catch {
     throw new Error('VOICE_BROKER_UNAVAILABLE')
@@ -40,10 +42,15 @@ async function brokerRequest<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export function getVoiceBrokerStatus(): Promise<VoiceBrokerStatus> {
+  if (publicAccess) {
+    const keys = visitorKeys.getState()
+    return Promise.resolve({ openai: Boolean(keys.openai), gemini: Boolean(keys.gemini) })
+  }
   return brokerRequest<VoiceBrokerStatus>('/api/voice/status')
 }
 
 export function updateVoiceCredentials(update: VoiceCredentialUpdate): Promise<VoiceBrokerStatus> {
+  if (publicAccess) throw new Error('Credential storage is disabled')
   return brokerRequest<VoiceBrokerStatus>('/api/voice/credentials', {
     method: 'POST',
     body: JSON.stringify(update),

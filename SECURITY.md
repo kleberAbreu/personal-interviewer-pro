@@ -12,7 +12,9 @@ through the GitHub profile for this repository.
 
 ## Handling sensitive data
 
-This project is source code for personal/local use. Gemini and OpenAI voice keys
+The public visitor build keeps provider keys in tab memory. Its separate, stateless service forwards OpenAI and Google requests with the individual visitor key and has no owner credentials. OpenRouter requests go directly to the provider. Saved configurations and drafts can contain personal information and persist in browser storage.
+
+In the private/local build, Gemini and OpenAI voice keys
 entered in Settings exist briefly in browser memory and are sent only to a
 loopback-only broker. The broker stores them in `.env.local` with owner-only
 permissions, never returns their values, and issues short-lived browser
