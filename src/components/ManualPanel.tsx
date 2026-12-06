@@ -438,9 +438,9 @@ export default function ManualPanel({ onClose }: { onClose: () => void }) {
         className="w-full max-w-5xl h-[92vh] md:h-[88vh] flex flex-col p-0 overflow-hidden shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between gap-4 px-5 md:px-6 py-4 border-b border-slate-800 bg-gradient-to-r from-indigo-600/10 via-transparent to-emerald-600/10">
+        <div className="flex items-center justify-between gap-4 px-5 md:px-6 py-4 border-b border-slate-800 bg-gradient-to-r from-emerald-600/10 via-transparent to-emerald-600/10">
           <div className="flex items-center gap-3">
-            <span className="p-2 rounded-xl bg-indigo-600/20 border border-indigo-500/30 text-indigo-300">
+            <span className="p-2 rounded-xl bg-emerald-600/20 border border-emerald-500/30 text-emerald-300">
               <BookOpen className="w-5 h-5" />
             </span>
             <div>
@@ -461,11 +461,11 @@ export default function ManualPanel({ onClose }: { onClose: () => void }) {
                 onClick={() => setActive(s.id)}
                 className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium whitespace-nowrap transition-colors text-left ${
                   active === s.id
-                    ? 'bg-indigo-600/20 border border-indigo-500/40 text-white'
+                    ? 'bg-emerald-600/20 border border-emerald-500/40 text-white'
                     : 'border border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
                 }`}
               >
-                <span className={active === s.id ? 'text-indigo-300' : 'text-slate-500'}>{s.icon}</span>
+                <span className={active === s.id ? 'text-emerald-300' : 'text-slate-500'}>{s.icon}</span>
                 <span className="hidden sm:inline md:inline">{t.sections[s.id]}</span>
                 <span className="sm:hidden">{i + 1}</span>
               </button>
@@ -494,7 +494,7 @@ function Heading({ icon, title, lead }: { icon: ReactNode; title: string; lead?:
   return (
     <div className="mb-1">
       <h3 className="flex items-center gap-3 text-2xl font-bold text-slate-100">
-        <span className="p-2 rounded-xl bg-indigo-600/20 border border-indigo-500/30 text-indigo-300">{icon}</span>
+        <span className="p-2 rounded-xl bg-emerald-600/20 border border-emerald-500/30 text-emerald-300">{icon}</span>
         {title}
       </h3>
       {lead && <p className="text-slate-400 mt-3 text-sm leading-relaxed">{lead}</p>}
@@ -512,10 +512,10 @@ function P({ children }: { children: ReactNode }) {
 
 function Callout({ tone = 'info', title, children }: { tone?: Tone; title?: string; children: ReactNode }) {
   const map: Record<Tone, { box: string; text: string; icon: ReactNode }> = {
-    info: { box: 'bg-indigo-500/10 border-indigo-500/30', text: 'text-indigo-100/90', icon: <Info className="w-4 h-4 text-indigo-400" /> },
+    info: { box: 'bg-emerald-500/10 border-emerald-500/30', text: 'text-emerald-100/90', icon: <Info className="w-4 h-4 text-emerald-400" /> },
     tip: { box: 'bg-emerald-500/10 border-emerald-500/30', text: 'text-emerald-100/90', icon: <Lightbulb className="w-4 h-4 text-emerald-400" /> },
     warn: { box: 'bg-amber-500/10 border-amber-500/30', text: 'text-amber-100/90', icon: <AlertTriangle className="w-4 h-4 text-amber-400" /> },
-    money: { box: 'bg-sky-500/10 border-sky-500/30', text: 'text-sky-100/90', icon: <Wallet className="w-4 h-4 text-sky-400" /> },
+    money: { box: 'bg-emerald-500/10 border-emerald-500/30', text: 'text-emerald-100/90', icon: <Wallet className="w-4 h-4 text-emerald-400" /> },
     safe: { box: 'bg-emerald-500/10 border-emerald-500/30', text: 'text-emerald-100/90', icon: <ShieldCheck className="w-4 h-4 text-emerald-400" /> },
   }
   const c = map[tone]
@@ -535,7 +535,7 @@ function Steps({ items }: { items: string[] }) {
     <ol className="space-y-3">
       {items.map((it, i) => (
         <li key={it} className="flex gap-3 items-start">
-          <span className="shrink-0 w-6 h-6 rounded-full bg-indigo-600/20 border border-indigo-500/40 text-indigo-300 text-xs font-bold flex items-center justify-center">
+          <span className="shrink-0 w-6 h-6 rounded-full bg-emerald-600/20 border border-emerald-500/40 text-emerald-300 text-xs font-bold flex items-center justify-center">
             {i + 1}
           </span>
           <span className="text-sm text-slate-300 leading-relaxed pt-0.5">{it}</span>
@@ -549,7 +549,7 @@ function Tile({ icon, title, children }: { icon: ReactNode; title: string; child
   return (
     <div className="rounded-xl border border-slate-800 bg-slate-950/40 p-4">
       <div className="flex items-center gap-2 text-slate-100 font-semibold text-sm mb-1.5">
-        <span className="text-indigo-300">{icon}</span>
+        <span className="text-emerald-300">{icon}</span>
         {title}
       </div>
       <p className="text-sm text-slate-400 leading-relaxed">{children}</p>
@@ -604,7 +604,7 @@ function KeysSection({ copy }: { copy: ManualCopy }) {
           <div key={provider.name} className="rounded-xl border border-slate-800 bg-slate-950/40 p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="font-semibold text-slate-100 text-sm">{provider.name}</span>
-              <code className="px-1.5 py-0.5 rounded-md bg-slate-800 text-indigo-200 text-[12px] font-mono">{provider.url}</code>
+              <code className="px-1.5 py-0.5 rounded-md bg-slate-800 text-emerald-200 text-[12px] font-mono">{provider.url}</code>
             </div>
             <p className="text-sm text-slate-400 leading-relaxed mt-1.5">{provider.what}</p>
           </div>

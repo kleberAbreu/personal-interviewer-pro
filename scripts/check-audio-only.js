@@ -54,6 +54,7 @@ async (page) => {
   const button = name => page.getByRole('button', { name }).click()
   const check = async () => {
     if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw Error('Horizontal overflow')
+    if (await page.evaluate(() => getComputedStyle(document.body).colorScheme !== 'dark')) throw Error('Expected dark theme')
     const html = await page.locator('main').innerHTML()
     if (html.includes(question) || html.includes(answer)) throw Error('Transcript leaked before report')
   }
@@ -76,6 +77,7 @@ async (page) => {
     await check()
     await button(spectator ? /Finish and generate/ : /End interview/)
     await page.getByRole('button', { name: /Full transcript/ }).waitFor()
+    if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw Error('Report overflow')
     await button(/Full transcript/)
     await page.getByText(question, { exact: false }).waitFor()
     if (calls !== 3) throw Error('Unexpected number of text requests')

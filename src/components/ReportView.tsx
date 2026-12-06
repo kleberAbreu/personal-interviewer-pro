@@ -18,7 +18,18 @@ interface Props {
 }
 
 function ScoreSummary({ score, outOf }: { score: number | null; outOf: string }) {
-  return <div className="score-summary"><strong>{score?.toFixed(1) ?? '—'}</strong> {outOf}</div>
+  const fraction = Math.max(0, Math.min(1, (score ?? 0) / 5))
+  return (
+    <div className="score-summary">
+      <svg viewBox="0 0 100 100" aria-hidden="true">
+        <circle cx="50" cy="50" r="45" stroke="var(--color-slate-800)" />
+        <circle cx="50" cy="50" r="45" pathLength="1" stroke="currentColor"
+          strokeDasharray={`${fraction} 1`} transform="rotate(-90 50 50)" />
+      </svg>
+      <strong>{score?.toFixed(1) ?? '—'}</strong>
+      <span>{outOf}</span>
+    </div>
+  )
 }
 
 function ScoreBar({ score }: { score: number | null }) {
@@ -42,9 +53,12 @@ export default function ReportView({ data, transcript, totalCostUsd, candidateLa
 
   return (
     <div className="workspace report space-y-6 pb-16">
-      <div className="flex flex-wrap items-center justify-between gap-3 no-print">
-        <h2 className="text-2xl font-bold">{t.title}</h2>
-        <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p className="eyebrow mb-2">{uiLanguage === 'pt-BR' ? 'Treino concluído' : 'Practice complete'}</p>
+          <h2>{t.title}</h2>
+        </div>
+        <div className="flex flex-wrap gap-2 no-print">
           <Button variant="secondary" onClick={() => window.print()}>
             <span className="flex items-center gap-2"><Printer className="w-4 h-4" /> {t.print}</span>
           </Button>
@@ -57,11 +71,11 @@ export default function ReportView({ data, transcript, totalCostUsd, candidateLa
       {/* Resumo executivo */}
       <div className="report-grid">
         <Card className="p-6">
-          <div className="space-y-4">
+          <div className="report-overview">
             <ScoreSummary score={es.overall_weighted_score_1_to_5} outOf={t.outOf} />
-            <div className="flex-1 space-y-3 text-center md:text-left">
-              <div className="flex flex-wrap gap-2 justify-center md:justify-start">
-                <Badge tone="indigo">{data.meta.role_title}</Badge>
+            <div className="flex-1 space-y-3 text-center sm:text-left">
+              <div className="flex flex-wrap gap-2 justify-center sm:justify-start">
+                <Badge tone="green">{data.meta.role_title}</Badge>
                 <Badge tone="slate">{t.seniority} {data.meta.seniority_expected.level}</Badge>
                 <Badge tone={data.meta.evidence_status === 'sufficient' ? 'green' : data.meta.evidence_status === 'partial' ? 'amber' : 'red'}>
                   {t.evidence} {evidenceLabels[uiLanguage][data.meta.evidence_status]}
@@ -131,11 +145,11 @@ export default function ReportView({ data, transcript, totalCostUsd, candidateLa
       {/* Momentos-chave */}
       {data.key_moments.length > 0 && (
         <Card className="p-5">
-          <SectionTitle icon={<Sparkles className="w-4 h-4 text-indigo-400" />}>{t.keyMoments}</SectionTitle>
+          <SectionTitle icon={<Sparkles className="w-4 h-4 text-emerald-400" />}>{t.keyMoments}</SectionTitle>
           <div className="space-y-5">
             {data.key_moments.map((m, i) => (
               <div key={i} className="relative pl-6">
-                <div className="absolute left-0 top-1.5 w-3 h-3 rounded-full bg-indigo-500/60 border-2 border-indigo-400" />
+                <div className="absolute left-0 top-1.5 w-3 h-3 rounded-full bg-emerald-500/60 border-2 border-emerald-400" />
                 {i < data.key_moments.length - 1 && <div className="absolute left-[5px] top-5 bottom-[-14px] w-0.5 bg-slate-800" />}
                 <div className="text-xs text-slate-500">{m.timestamp_context}</div>
                 <div className="text-sm font-semibold text-slate-200 mt-0.5">{m.situation}</div>
@@ -151,7 +165,7 @@ export default function ReportView({ data, transcript, totalCostUsd, candidateLa
       {/* Competências */}
       {details.length > 0 && (
         <Card className="p-5">
-          <SectionTitle icon={<BookOpenCheck className="w-4 h-4 text-indigo-400" />}>{t.competencyDetails}</SectionTitle>
+          <SectionTitle icon={<BookOpenCheck className="w-4 h-4 text-emerald-400" />}>{t.competencyDetails}</SectionTitle>
           <div className="space-y-5">
             {details.map((c, i) => (
               <div key={i}>
@@ -177,12 +191,12 @@ export default function ReportView({ data, transcript, totalCostUsd, candidateLa
       {/* Feedback por pergunta */}
       {data.question_level_feedback.length > 0 && (
         <Card className="p-5">
-          <SectionTitle icon={<MessageCircleQuestion className="w-4 h-4 text-indigo-400" />}>{t.questionFeedback}</SectionTitle>
+          <SectionTitle icon={<MessageCircleQuestion className="w-4 h-4 text-emerald-400" />}>{t.questionFeedback}</SectionTitle>
           <div className="divide-y divide-slate-800">
             {data.question_level_feedback.map((q, i) => (
               <div key={i} className="py-3">
                 <button
-                  className="w-full flex items-center justify-between text-left text-sm font-medium text-slate-200 hover:text-indigo-400"
+                  className="w-full flex items-center justify-between text-left text-sm font-medium text-slate-200 hover:text-emerald-400"
                   onClick={() => setOpenQuestion(openQuestion === i ? null : i)}
                 >
                   {q.question_summary}
@@ -196,7 +210,7 @@ export default function ReportView({ data, transcript, totalCostUsd, candidateLa
                       </ul>
                     )}
                     {q.example_improved_answer && (
-                      <div className="p-3 rounded-xl bg-indigo-500/5 border border-indigo-500/20 text-indigo-200/90">
+                      <div className="p-3 rounded-xl bg-emerald-500/5 border border-emerald-500/20 text-emerald-200/90">
                         <div className="flex items-center gap-1.5 font-semibold mb-1">
                           <Lightbulb className="w-3.5 h-3.5" /> {t.improvedAnswer}
                         </div>
@@ -218,7 +232,7 @@ export default function ReportView({ data, transcript, totalCostUsd, candidateLa
           <div className="grid md:grid-cols-2 gap-4">
             {data.two_week_training_plan.weekly_goals.map((w) => (
               <div key={w.week} className="p-4 rounded-xl bg-slate-950/50 border border-slate-800">
-                <div className="font-semibold text-sm text-indigo-300 mb-2">{t.week} {w.week}</div>
+                <div className="font-semibold text-sm text-emerald-300 mb-2">{t.week} {w.week}</div>
                 <ul className="space-y-1.5 text-xs text-slate-300">
                   {w.goals.map((g, j) => <li key={j}>• {g}</li>)}
                 </ul>

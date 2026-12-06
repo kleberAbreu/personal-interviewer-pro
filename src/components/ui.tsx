@@ -28,9 +28,8 @@ export function SectionTitle({ children, icon }: { children: ReactNode; icon?: R
   )
 }
 
-export function Badge({ children, tone = 'indigo' }: { children: ReactNode; tone?: 'indigo' | 'green' | 'amber' | 'red' | 'slate' }) {
+export function Badge({ children, tone = 'green' }: { children: ReactNode; tone?: 'green' | 'amber' | 'red' | 'slate' }) {
   const tones = {
-    indigo: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30',
     green: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
     amber: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
     red: 'bg-red-500/15 text-red-300 border-red-500/30',
@@ -60,7 +59,7 @@ export function Button({
 }) {
   const variants = {
     primary:
-      'bg-indigo-600 hover:bg-indigo-500 text-white shadow-lg shadow-indigo-950/50 disabled:bg-slate-700 disabled:text-slate-400',
+      'bg-emerald-300 hover:bg-emerald-200 text-slate-950 disabled:bg-slate-700 disabled:text-slate-400',
     secondary: 'bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700',
     danger: 'bg-red-600 hover:bg-red-500 text-white',
     ghost: 'bg-transparent hover:bg-slate-800 text-slate-300',
@@ -88,7 +87,7 @@ export function Field({ label, hint, children }: { label: string; hint?: string;
 }
 
 export const inputCls =
-  'w-full bg-slate-950/60 border border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-100 placeholder-slate-600 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500'
+  'w-full bg-slate-950/60 border border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-100 placeholder-slate-600 focus:outline-none focus:ring-2 focus:ring-emerald-500/60 focus:border-emerald-500'
 
 export interface SelectOption {
   value: string
@@ -297,7 +296,7 @@ export function Select({
                 onClick={() => choose(index)}
               >
                 <span className="truncate">{option.label}</span>
-                <Check className={`w-4 h-4 shrink-0 text-indigo-400 ${isSelected ? 'opacity-100' : 'opacity-0'}`} />
+                <Check className={`w-4 h-4 shrink-0 text-emerald-400 ${isSelected ? 'opacity-100' : 'opacity-0'}`} />
               </button>
             )
           })}
