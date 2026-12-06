@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Bot, BrainCircuit, Briefcase, FileText, Flame, Globe2, Mic2, Rocket, SlidersHorizontal, Timer, UserRound, Waves } from 'lucide-react'
+import { Bot, BrainCircuit, Briefcase, FileText, Flame, Globe2, Mic2, ArrowRight, SlidersHorizontal, Timer, UserRound, Waves } from 'lucide-react'
 import { modelInfo, compatibleVoice, supportsAffectiveDialog, supportsVoiceReasoning, voicesForModel } from '../config/models'
 import { areaLabels, interviewTypeLabels, setupCopy } from '../i18n'
 import { useSettings } from '../store'
@@ -71,8 +71,8 @@ export default function SetupForm({ onStart }: { onStart: (config: InterviewConf
         <p className="eyebrow">{uiLanguage === 'pt-BR' ? 'Novo treino' : 'New practice session'}</p>
         <h2>{uiLanguage === 'pt-BR' ? 'Prepare sua entrevista' : 'Prepare your interview'}</h2>
         <p>{uiLanguage === 'pt-BR'
-          ? 'As perguntas serão feitas por voz. Você poderá consultar a transcrição no relatório.'
-          : 'Questions are spoken. You can review the transcript in your report.'}</p>
+          ? 'Ouça cada pergunta e peça esclarecimentos se precisar. A transcrição fica disponível no relatório.'
+          : 'Listen to each question and ask for clarification if needed. The transcript is available in your report.'}</p>
       </div>
       <div className="setup-grid">
         <section className="space-y-5">
@@ -119,32 +119,47 @@ export default function SetupForm({ onStart }: { onStart: (config: InterviewConf
             </Field>
           </Card>
 
-          <Card className="p-6 space-y-4">
-            <SectionTitle icon={<SlidersHorizontal className="w-4 h-4" />}>{t.weights}</SectionTitle>
+          <details className="weights print-card p-6">
+            <summary><SlidersHorizontal className="w-5 h-5" />{t.weights}</summary>
             <div className="grid md:grid-cols-2 gap-x-8 gap-y-4">
               {(Object.keys(weights) as Array<keyof Weights>).map((k) => (
                 <div key={k}>
                   <div className="flex justify-between text-sm mb-1">
                     <span className="text-slate-300">{t.weightLabels[k]}</span>
-                    <span className="text-indigo-400 font-mono">{weights[k]}%</span>
+                    <span className="text-emerald-400 font-mono">{weights[k]}%</span>
                   </div>
                   <input
+                    aria-label={t.weightLabels[k]} aria-valuetext={weights[k] + "%"}
                     type="range" min={0} max={50} step={5}
                     value={weights[k]}
                     onChange={(e) => setWeights({ ...weights, [k]: Number(e.target.value) })}
-                    className="w-full accent-indigo-500"
+                    className="w-full accent-emerald-500"
                   />
                 </div>
               ))}
             </div>
-          </Card>
-
+          </details>
         </section>
-        <section className="space-y-5">
+        <section className="session-options">
           <div className="session-summary">
-            <span>{uiLanguage === 'pt-BR' ? 'Sua sessão' : 'Your session'}</span>
-            <strong>{duration} min · {interviewLanguage === 'pt-BR' ? t.portuguese : t.english}</strong>
-            <p>{selectedVoiceName} · {modelInfo(interviewerRef)?.label}</p>
+            <div className="session-info">
+              <p className="eyebrow">{uiLanguage === 'pt-BR' ? 'Sua sessão' : 'Your session'}</p>
+              <strong>{duration} min · {interviewLanguage === 'pt-BR' ? t.portuguese : t.english}</strong>
+              <p>{selectedVoiceName} · {modelInfo(interviewerRef)?.label}</p>
+            </div>
+            <div className="setup-action">
+              <Button onClick={() => onStart(config)} disabled={!canStart} className="px-10 py-4 text-base rounded-full">
+                <span className="flex items-center gap-2">
+                  {t.start}
+                  <ArrowRight className="w-5 h-5" />
+                </span>
+              </Button>
+            </div>
+            {!canStart && (
+              <p className="text-center text-xs text-slate-500 mt-3 flex items-center justify-center gap-1">
+                <FileText className="w-3 h-3" /> {hasJobDescription ? t.candidate.needResume : t.needJd}
+              </p>
+            )}
           </div>
           <Card className="p-6 space-y-4">
             <SectionTitle icon={<Bot className="w-4 h-4" />}>{t.candidate.title}</SectionTitle>
@@ -155,7 +170,7 @@ export default function SetupForm({ onStart }: { onStart: (config: InterviewConf
                 onClick={() => setCandidateMode('human')}
                 className={`flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-sm font-semibold border transition-all ${
                   candidateMode === 'human'
-                    ? 'bg-indigo-600 border-indigo-500 text-white'
+                    ? 'bg-emerald-500/10 border-emerald-400 text-emerald-200'
                     : 'bg-slate-950/60 border-slate-700 text-slate-400 hover:border-slate-500'
                 }`}
               >
@@ -167,7 +182,7 @@ export default function SetupForm({ onStart }: { onStart: (config: InterviewConf
                 onClick={() => setCandidateMode('ai')}
                 className={`flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-sm font-semibold border transition-all ${
                   candidateMode === 'ai'
-                    ? 'bg-emerald-600 border-emerald-500 text-white'
+                    ? 'bg-emerald-500/10 border-emerald-400 text-emerald-200'
                     : 'bg-slate-950/60 border-slate-700 text-slate-400 hover:border-slate-500'
                 }`}
               >
@@ -190,10 +205,11 @@ export default function SetupForm({ onStart }: { onStart: (config: InterviewConf
                     <button
                       key={lang}
                       type="button"
+                      aria-pressed={interviewLanguage === lang}
                       onClick={() => setInterviewLanguage(lang)}
                       className={`px-3 py-2.5 rounded-xl text-sm font-semibold border transition-all ${
                         interviewLanguage === lang
-                          ? 'bg-indigo-600 border-indigo-500 text-white'
+                          ? 'bg-emerald-500/10 border-emerald-400 text-emerald-200'
                           : 'bg-slate-950/60 border-slate-700 text-slate-400 hover:border-slate-500'
                       }`}
                     >
@@ -264,7 +280,7 @@ export default function SetupForm({ onStart }: { onStart: (config: InterviewConf
                         onClick={() => setVoiceReasoningMode(mode)}
                         className={`min-w-0 px-2 py-2 rounded-lg text-xs font-semibold border transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
                           voiceReasoningMode === mode && reasoningAvailable
-                            ? 'bg-indigo-600 border-indigo-500 text-white'
+                            ? 'bg-emerald-500/10 border-emerald-400 text-emerald-200'
                             : 'bg-slate-950/60 border-slate-700 text-slate-400'
                         }`}
                       >
@@ -296,19 +312,6 @@ export default function SetupForm({ onStart }: { onStart: (config: InterviewConf
             </details>
           </Card>
 
-          <div className="setup-action">
-            <Button onClick={() => onStart(config)} disabled={!canStart} className="px-10 py-4 text-base rounded-full">
-              <span className="flex items-center gap-2">
-                <Rocket className="w-5 h-5" />
-                {t.start}
-              </span>
-            </Button>
-          </div>
-          {!canStart && (
-            <p className="text-center text-xs text-slate-500 pb-6 flex items-center justify-center gap-1">
-              <FileText className="w-3 h-3" /> {hasJobDescription ? t.candidate.needResume : t.needJd}
-            </p>
-          )}
         </section>
       </div>
     </div>

@@ -21,7 +21,7 @@ const SettingsPanel = lazy(() => import('./components/SettingsPanel'))
 function LazyFallback() {
   return (
     <div className="flex items-center justify-center min-h-[40vh]">
-      <Spinner className="w-10 h-10 text-indigo-500" />
+      <Spinner className="w-10 h-10 text-emerald-500" />
     </div>
   )
 }
@@ -128,11 +128,11 @@ export default function App() {
       <header className="sticky top-0 z-40 bg-slate-950/80 backdrop-blur-md border-b border-slate-800/60 no-print">
         <div className="container mx-auto px-4 md:px-6 py-3 flex flex-wrap sm:flex-nowrap items-center justify-between gap-y-2">
           <div className="flex w-full sm:w-auto items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-indigo-600/20 border border-indigo-500/30">
+            <div className="p-2 rounded-xl bg-emerald-600/20 border border-emerald-500/30">
               <AudioLines className="brand-wave" />
             </div>
             <div>
-              <h1 className="font-bold leading-tight">Personal Interviewer <span className="text-indigo-400">Pro</span></h1>
+              <h1 className="font-bold leading-tight">Personal Interviewer <span className="text-emerald-400">Pro</span></h1>
               <p className="text-[11px] text-slate-500 leading-tight">{t.headerSubtitle}</p>
             </div>
           </div>
@@ -143,10 +143,11 @@ export default function App() {
               {UI_LANGUAGES.map((item) => (
                 <button
                   key={item.id}
+                  aria-pressed={lang === item.id}
                   type="button"
                   onClick={() => settings.setUiLanguage(item.id)}
                   className={`px-2 py-1 rounded-lg text-[11px] font-bold transition-colors ${
-                    lang === item.id ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-200'
+                    lang === item.id ? 'bg-emerald-300 text-slate-950' : 'text-slate-400 hover:text-slate-200'
                   }`}
                   aria-label={`${t.languageButton}: ${item.label}`}
                 >
@@ -156,7 +157,7 @@ export default function App() {
             </div>
             <button
               onClick={() => setShowManual(true)}
-              className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 hover:border-indigo-500/60 hover:text-indigo-300 text-slate-300 transition-colors"
+              className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 hover:border-emerald-500/60 hover:text-emerald-300 text-slate-300 transition-colors"
               title={t.openManual}
             >
               <BookOpen className="w-5 h-5" />
@@ -185,7 +186,7 @@ export default function App() {
 
         {step === 'preparing' && (
           <div className="flex flex-col items-center justify-center min-h-[55vh] gap-5">
-            <Spinner className="w-14 h-14 text-indigo-500" />
+            <Spinner className="w-14 h-14 text-emerald-500" />
             <h2 className="text-lg font-semibold text-slate-200 animate-pulse">{t.loading[loadingPhase]}</h2>
             <p className="text-xs text-slate-500">
               {t.loading.accumulatedCost} {formatBrl(totalCostUsd, settings.usdToBrl)} {t.loading.estimated}
@@ -195,7 +196,7 @@ export default function App() {
 
         {step === 'analyzing' && !analysisError && (
           <div className="flex flex-col items-center justify-center min-h-[55vh] gap-5">
-            <Spinner className="w-14 h-14 text-indigo-500" />
+            <Spinner className="w-14 h-14 text-emerald-500" />
             <h2 className="text-lg font-semibold text-slate-200 animate-pulse">{t.loading[loadingPhase]}</h2>
             <p className="text-xs text-slate-500">
               {t.loading.accumulatedCost} {formatBrl(totalCostUsd, settings.usdToBrl)} {t.loading.estimated}
@@ -235,7 +236,7 @@ export default function App() {
               <p className="text-slate-400 mt-2">
                 {t.ready.company} <strong className="text-slate-200">{brief.company_identification?.company_name || t.ready.inferredCompany}</strong>
                 <br />
-                {t.ready.planLevel} <strong className="text-indigo-400 capitalize">{plan.metadata?.seniority_inferred?.level || t.ready.defaultLevel}</strong>
+                {t.ready.planLevel} <strong className="text-emerald-400 capitalize">{plan.metadata?.seniority_inferred?.level || t.ready.defaultLevel}</strong>
                 {' · '}{config.duration} min{' · '}
                 {config.interviewLanguage === 'en-US' ? `🇺🇸 ${t.ready.english}` : `🇧🇷 ${t.ready.portuguese}`}
               </p>

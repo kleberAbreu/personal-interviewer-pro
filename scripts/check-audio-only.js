@@ -54,6 +54,7 @@ async (page) => {
   const button = name => page.getByRole('button', { name }).click()
   const check = async () => {
     if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw Error('Horizontal overflow')
+    if (await page.evaluate(() => getComputedStyle(document.body).colorScheme !== 'dark')) throw Error('Expected dark theme')
     const html = await page.locator('main').innerHTML()
     if (html.includes(question) || html.includes(answer)) throw Error('Transcript leaked before report')
   }
@@ -70,12 +71,18 @@ async (page) => {
     await button(/Start interview/)
     await page.getByRole('button', { name: 'Pause' }).waitFor()
     await check()
+    // A language change must preserve the session and its single transcript pair.
+    const languages = page.locator('header button[aria-pressed]')
+    await languages.nth(1).click()
+    await check()
+    await languages.first().click()
     await button('Pause')
     await check()
     await button('Resume')
     await check()
     await button(spectator ? /Finish and generate/ : /End interview/)
     await page.getByRole('button', { name: /Full transcript/ }).waitFor()
+    if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw Error('Report overflow')
     await button(/Full transcript/)
     await page.getByText(question, { exact: false }).waitFor()
     if (calls !== 3) throw Error('Unexpected number of text requests')

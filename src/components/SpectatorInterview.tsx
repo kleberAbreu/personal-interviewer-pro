@@ -103,6 +103,8 @@ export default function SpectatorInterview({ config, brief, plan, previousCostUs
       candidateRef: currentCandidateRef,
       engine: currentEngine,
     } = latest
+    // Switching the interface language must not restart the voice connection.
+    const messages = spectatorCopy[currentSettings.uiLanguage]
 
     setError(null)
     setPhase('connecting')
@@ -112,24 +114,24 @@ export default function SpectatorInterview({ config, brief, plan, previousCostUs
     try {
       brokerStatus = await getVoiceBrokerStatus()
     } catch {
-      setError(t.brokerUnavailable)
+      setError(messages.brokerUnavailable)
       return
     }
     if (!brokerStatus.gemini) {
-      setError(t.missingGemini)
+      setError(messages.missingGemini)
       return
     }
     const needsOpenAi = currentInterviewerRef.provider === 'openai' || (currentEngine === 'text-tts' && currentCandidateRef.provider === 'openai')
     if (needsOpenAi && !brokerStatus.openai) {
-      setError(t.missingOpenAi)
+      setError(messages.missingOpenAi)
       return
     }
     if (currentEngine === 'gemini-live' && currentInterviewerRef.provider !== 'gemini') {
-      setError(t.dualRequiresGemini)
+      setError(messages.dualRequiresGemini)
       return
     }
     if (currentEngine === 'text-tts' && currentCandidateRef.provider === 'openrouter' && !currentSettings.keys.openrouter?.trim()) {
-      setError(t.missingOpenRouter)
+      setError(messages.missingOpenRouter)
       return
     }
 
@@ -171,7 +173,7 @@ export default function SpectatorInterview({ config, brief, plan, previousCostUs
         setTimeout(() => finishRef.current(), (delaySec + 1.5) * 1000)
       },
       onError: (msg: string) => {
-        if (!finishedRef.current) setError(formatAppError(msg, currentSettings.uiLanguage, t.connectFailed))
+        if (!finishedRef.current) setError(formatAppError(msg, currentSettings.uiLanguage, messages.connectFailed))
       },
       onClose: () => {},
     }
@@ -181,9 +183,9 @@ export default function SpectatorInterview({ config, brief, plan, previousCostUs
         ? await startDualLiveSession(opts, callbacks)
         : await startSpectatorSession(opts, callbacks)
     } catch (e) {
-      setError(formatAppError(e, currentSettings.uiLanguage, t.connectFailed))
+      setError(formatAppError(e, currentSettings.uiLanguage, messages.connectFailed))
     }
-  }, [t, totalSessionCost])
+  }, [totalSessionCost])
 
   useEffect(() => {
     const id = window.setTimeout(() => void connect(), 0)
