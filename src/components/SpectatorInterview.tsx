@@ -1,5 +1,6 @@
+import { StudioOrb } from './StudioOrb'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { AlertCircle, Bot, Clock, DollarSign, Mic2, Pause, PhoneOff, Play, RefreshCw } from 'lucide-react'
+import { AlertCircle, Clock, DollarSign, Pause, PhoneOff, Play, RefreshCw } from 'lucide-react'
 import { modelInfo } from '../config/models'
 import { buildInterviewerPrompt } from '../config/prompts'
 import { formatAppError, spectatorCopy } from '../i18n'
@@ -9,7 +10,7 @@ import type { CompanyBrief, InterviewConfig, InterviewPlan, ModelRef, Transcript
 import { getVoiceBrokerStatus } from '../voice/broker'
 import { startDualLiveSession } from '../voice/dualLive'
 import { startSpectatorSession, type SpectatorPhase, type SpectatorSession } from '../voice/spectator'
-import { Button, Card, Spinner } from './ui'
+import { Button, Card } from './ui'
 
 interface Props {
   config: InterviewConfig
@@ -38,14 +39,12 @@ export default function SpectatorInterview({ config, brief, plan, previousCostUs
   const [error, setError] = useState<string | null>(null)
   const [timeLeft, setTimeLeft] = useState(config.duration * 60)
   const [sessionCost, setSessionCost] = useState(0)
-  const [transcript, setTranscript] = useState<TranscriptEntry[]>([])
 
   const sessionRef = useRef<SpectatorSession | null>(null)
   const transcriptRef = useRef<TranscriptEntry[]>([])
   const voiceUsageRef = useRef<VoiceUsage>(emptyVoiceUsage())
   const candidateCostRef = useRef(0)
   const finishedRef = useRef(false)
-  const logRef = useRef<HTMLDivElement>(null)
   const finishRef = useRef<() => void>(() => {})
 
   const interviewerRef = settings.models.interviewer
@@ -86,7 +85,7 @@ export default function SpectatorInterview({ config, brief, plan, previousCostUs
     finishedRef.current = true
     sessionRef.current?.stop()
     sessionRef.current = null
-    onFinish(transcriptRef.current, totalSessionCost())
+    onFinish([...transcriptRef.current], totalSessionCost())
   }, [onFinish, totalSessionCost])
 
   useEffect(() => {
@@ -158,8 +157,7 @@ export default function SpectatorInterview({ config, brief, plan, previousCostUs
     const callbacks = {
       onPhase: setPhase,
       onTranscript: (entry: TranscriptEntry) => {
-        transcriptRef.current = [...transcriptRef.current, entry]
-        setTranscript(transcriptRef.current)
+        transcriptRef.current.push(entry)
       },
       onCandidateCost: (usd: number) => {
         candidateCostRef.current += usd
@@ -207,10 +205,6 @@ export default function SpectatorInterview({ config, brief, plan, previousCostUs
     return () => clearInterval(id)
   }, [paused, phase, timeLeft, finish])
 
-  useEffect(() => {
-    logRef.current?.scrollTo({ top: logRef.current.scrollHeight, behavior: 'smooth' })
-  }, [transcript])
-
   const togglePause = () => {
     const next = !paused
     setPaused(next)
@@ -226,11 +220,9 @@ export default function SpectatorInterview({ config, brief, plan, previousCostUs
   const overtime = timeLeft <= 0
   const lowTime = timeLeft > 0 && timeLeft < 300
   const totalBrl = formatBrl(previousCostUsd + sessionCost, settings.usdToBrl)
-  const interviewerActive = !paused && phase === 'interviewer-speaking'
-  const candidateActive = !paused && (phase === 'candidate-speaking' || phase === 'thinking')
 
   return (
-    <div className="max-w-3xl mx-auto flex flex-col items-center gap-6 py-8 relative">
+    <div className="studio-stage max-w-3xl mx-auto flex flex-col items-center gap-5">
       <div className="w-full flex items-center justify-between">
         <div
           className={`flex items-center gap-2 px-4 py-2 rounded-full font-mono text-lg font-bold border ${
@@ -250,49 +242,10 @@ export default function SpectatorInterview({ config, brief, plan, previousCostUs
         </div>
       </div>
 
-      {/* Palco: entrevistador × candidata */}
-      <div className="w-full grid grid-cols-2 gap-4 my-2">
-        <Card
-          className={`p-6 flex flex-col items-center gap-3 transition-all ${
-            interviewerActive ? 'border-indigo-500/70 bg-indigo-950/30 shadow-lg shadow-indigo-900/30' : 'opacity-70'
-          }`}
-        >
-          <div className="relative">
-            {interviewerActive && <div className="absolute inset-0 rounded-full bg-indigo-500/30 animate-pulse-ring" />}
-            <div className="w-20 h-20 rounded-full bg-gradient-to-br from-indigo-500 to-violet-700 flex items-center justify-center">
-              <Mic2 className="w-9 h-9 text-white/90" />
-            </div>
-          </div>
-          <div className="text-center">
-            <p className="font-semibold text-sm">{t.interviewer}</p>
-            <p className="text-[11px] text-slate-500">{config.voiceName} · {modelInfo(interviewerRef)?.label}</p>
-          </div>
-        </Card>
-
-        <Card
-          className={`p-6 flex flex-col items-center gap-3 transition-all ${
-            candidateActive ? 'border-emerald-500/70 bg-emerald-950/30 shadow-lg shadow-emerald-900/30' : 'opacity-70'
-          }`}
-        >
-          <div className="relative">
-            {phase === 'candidate-speaking' && !paused && (
-              <div className="absolute inset-0 rounded-full bg-emerald-500/30 animate-pulse-ring" />
-            )}
-            <div className="w-20 h-20 rounded-full bg-gradient-to-br from-emerald-500 to-teal-700 flex items-center justify-center">
-              {phase === 'thinking' ? <Spinner className="w-9 h-9 text-white/90" /> : <Bot className="w-9 h-9 text-white/90" />}
-            </div>
-          </div>
-          <div className="text-center">
-            <p className="font-semibold text-sm">{t.aiCandidate}</p>
-            <p className="text-[11px] text-slate-500">
-              {engine === 'gemini-live' ? `${settings.candidateVoice} · ${t.liveExperimental}` : `${settings.candidateVoice} · ${candidateRef.model.split('/').pop()}`}
-            </p>
-          </div>
-        </Card>
-      </div>
+      <StudioOrb paused={paused} label={config.voiceName + " · " + (modelInfo(interviewerRef)?.label ?? interviewerRef.model) + "   /   " + settings.candidateVoice + " · " + (engine === "gemini-live" ? t.liveExperimental : candidateRef.model.split("/").pop())} />
 
       <div className="text-center">
-        <h2 className="text-xl font-bold">{paused ? t.pausedTitle : t.phases[phase]}</h2>
+        <h2 role="status" className="text-xl font-bold">{paused ? t.pausedTitle : t.phases[phase]}</h2>
         <p className="text-slate-400 mt-1 text-sm max-w-md">
           {paused
             ? t.pausedBody
@@ -326,7 +279,7 @@ export default function SpectatorInterview({ config, brief, plan, previousCostUs
           <Button
             onClick={togglePause}
             disabled={phase === 'connecting' || phase === 'ended'}
-            variant={paused ? 'primary' : 'secondary'}
+            variant="primary"
             className="rounded-full px-6"
           >
             <span className="flex items-center gap-2">
@@ -338,31 +291,6 @@ export default function SpectatorInterview({ config, brief, plan, previousCostUs
           </Button>
         </div>
       )}
-
-      <Card className="w-full p-0 overflow-hidden">
-        <div className="px-4 py-2.5 border-b border-slate-800 text-xs font-semibold uppercase tracking-wider text-slate-500">
-          {t.liveTranscript}
-        </div>
-        <div ref={logRef} className="h-64 overflow-y-auto p-4 space-y-3 text-sm">
-          {transcript.length === 0 && <p className="text-slate-600 italic">{t.waiting}</p>}
-          {transcript.map((t, i) => (
-            <div key={i} className={`flex ${t.role === 'candidate' ? 'justify-end' : 'justify-start'}`}>
-              <div
-                className={`max-w-[85%] px-3.5 py-2 rounded-2xl ${
-                  t.role === 'candidate'
-                    ? 'bg-emerald-600/20 text-emerald-100 rounded-br-sm'
-                    : 'bg-slate-800 text-slate-200 rounded-bl-sm'
-                }`}
-              >
-                <span className="block text-[10px] uppercase tracking-wider opacity-60 mb-0.5">
-                  {t.role === 'candidate' ? spectatorCopy[settings.uiLanguage].aiCandidateShort : spectatorCopy[settings.uiLanguage].interviewer}
-                </span>
-                {t.text}
-              </div>
-            </div>
-          ))}
-        </div>
-      </Card>
     </div>
   )
 }

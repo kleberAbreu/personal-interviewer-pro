@@ -140,3 +140,10 @@ input; microphone/echo and output-device checks remain separate acceptance tests
 
 See [MANUAL.md](MANUAL.md) for the full English user guide and
 [SECURITY.md](SECURITY.md) for private vulnerability reporting.
+
+### Audio-only interface regression
+
+Run the Playwright callback in `scripts/check-audio-only.js` against a fresh
+English-language browser context on local Vite. It mocks the providers and checks
+that questions stay out of preparation, live and paused screens in both modes,
+then verifies that the analyst and final transcript receive the conversation.
