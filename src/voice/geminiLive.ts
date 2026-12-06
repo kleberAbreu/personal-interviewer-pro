@@ -144,10 +144,11 @@ export async function startGeminiLive(
   cb: VoiceCallbacks,
 ): Promise<VoiceSession> {
   const credential = await requestGeminiToken(opts.model, opts.durationMinutes)
+  opts.signal?.throwIfAborted()
   if (Date.parse(credential.expiresAt) <= Date.now()) throw new Error('VOICE_CREDENTIAL_EXPIRED')
   const ai = new GoogleGenAI({ apiKey: credential.token, httpOptions: { apiVersion: 'v1beta' } })
   const mic = new MicCapture()
-  const player = new PcmPlayer(24000)
+  const player = opts.playback ?? new PcmPlayer(24000)
   let closed = false
   let endRequested = false
   let kickoffSent = false
@@ -294,6 +295,7 @@ export async function startGeminiLive(
             // response; release the input as soon as the playback queue drains.
             playbackMicGuard.blockBeforeQueueing()
             player.playPcm16(bytes)
+            cb.onPlaybackStart?.()
             playbackMicGuard.releaseAfterQueueDrains()
             cb.onAudioChunk?.(bytes)
           }
@@ -313,6 +315,7 @@ export async function startGeminiLive(
             flushTranscripts()
             flushFallbackUsage()
             cb.onTurnComplete?.()
+            cb.onPlaybackEnd?.(player.remainingSeconds())
           }
           if (parsed.endInterview && !endRequested) {
             endRequested = true
@@ -367,7 +370,15 @@ export async function startGeminiLive(
     reconnecting = false
   }
 
-  await connectSession()
+  try {
+    await connectSession()
+  } catch (error) {
+    closed = true
+    playbackMicGuard.close()
+    mic.stop()
+    if (!opts.playback) player.close()
+    throw error
+  }
 
   return {
     setMuted: (muted) => {
@@ -397,7 +408,7 @@ export async function startGeminiLive(
       flushTranscripts()
       flushFallbackUsage()
       mic.stop()
-      player.close()
+      if (!opts.playback) player.close()
       try { session?.close() } catch { /* already closed */ }
       session = null
       connectingSession?.then((activeSession) => activeSession.close()).catch(() => {})

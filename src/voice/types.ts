@@ -13,6 +13,8 @@ export interface VoiceSessionOptions {
    * a "voz" da candidata entra como texto via VoiceSession.sendText.
    */
   captureMic?: boolean
+  signal?: AbortSignal
+  playback?: import('./audio').PcmPlayer
   /** Envia o kickoff inicial pedindo para o modelo começar (default true). */
   kickoff?: boolean
   /** Registra a tool end_interview (default true). Sessão da candidata dual-live usa false. */
@@ -25,6 +27,8 @@ export interface VoiceCallbacks {
   onTranscript: (role: 'interviewer' | 'candidate', text: string) => void
   /** Fim de um turno de fala do modelo (transcrições já emitidas). Usado pelo modo espectador. */
   onTurnComplete?: () => void
+  onPlaybackStart?: () => void
+  onPlaybackEnd?: (remainingSeconds: number) => void
   /** Bytes PCM16 24kHz do áudio falado pelo modelo (para roteamento dual-live). */
   onAudioChunk?: (pcm24kBytes: Uint8Array) => void
   /** Modelo pediu encerramento (tool end_interview). delaySec = áudio restante a tocar. */

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Bot, BrainCircuit, Briefcase, FileText, Flame, Globe2, Mic2, ArrowRight, SlidersHorizontal, Timer, UserRound, Waves } from 'lucide-react'
 import { modelInfo, compatibleVoice, supportsAffectiveDialog, supportsVoiceReasoning, voicesForModel } from '../config/models'
 import { areaLabels, interviewTypeLabels, setupCopy } from '../i18n'
+import VoicePreview from './VoicePreview'
 import InterviewLibrary from './InterviewLibrary'
 import { interviewSettings, readPresets, sameSnapshot } from '../lib/presets'
 import type { Preset } from '../lib/presets'
@@ -277,15 +278,27 @@ export default function SetupForm({ onStart }: {
               </Field>
             </div>
             <div className="grid sm:grid-cols-2 gap-4">
-              <Field label={t.voice}>
-                <Select
-                  value={selectedVoiceName}
-                  options={voices.map((voice) => ({ value: voice, label: voice }))}
-                  onChange={next => update('voiceName', next)}
-                  ariaLabel={t.voice}
-                  leadingIcon={<Mic2 className="w-4 h-4" />}
-                />
-              </Field>
+              <div className="sm:col-span-2">
+                <span className="block text-sm font-medium text-slate-300 mb-1.5">{t.voice}</span>
+                <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2">
+                  <div className="min-w-0">
+                    <Select
+                      value={selectedVoiceName}
+                      options={voices.map((voice) => ({ value: voice, label: voice }))}
+                      onChange={next => update('voiceName', next)}
+                      ariaLabel={t.voice}
+                      leadingIcon={<Mic2 className="w-4 h-4" />}
+                    />
+                  </div>
+                  <VoicePreview key={[interviewerRef.model, selectedVoiceName, interviewLanguage, selectedExpressiveness, voiceReasoningMode].join(':')}
+                    model={interviewerRef} voice={selectedVoiceName} language={interviewLanguage}
+                    reasoning={voiceReasoningMode} expressiveness={selectedExpressiveness} pt={pt} />
+                </div>
+                <p className="mt-2 text-xs text-slate-400">
+                  {pt ? 'A amostra usa a voz de IA no idioma da entrevista e pode gerar uma pequena cobrança na API.'
+                    : 'The AI voice sample uses the interview language and may incur a small API charge.'}
+                </p>
+              </div>
               <Field label={t.duration}>
                 <Select
                   value={String(duration)}
