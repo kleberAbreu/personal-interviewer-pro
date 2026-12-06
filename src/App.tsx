@@ -1,6 +1,6 @@
 import { publicAccess, visitorKeys } from './publicAccess'
 import { lazy, Suspense, useState } from 'react'
-import { AudioLines, BookOpen, BrainCircuit, CheckCircle2, Languages, Settings } from 'lucide-react'
+import { AudioLines, BookOpen, BrainCircuit, CheckCircle2, Languages, Settings, ShieldCheck } from 'lucide-react'
 import { runAnalyst, runPlanner, runResearcher } from './agents/agents'
 import { writePreset } from './lib/presets'
 import type { Preset } from './lib/presets'
@@ -200,17 +200,33 @@ export default function App() {
           </div>
         )}
 
-        {publicAccess && step === 'setup' && <aside className="workspace mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-slate-900/95 px-5 py-3 text-sm">
-          <div>
-            <a className="text-xs text-emerald-300 hover:underline" href="/projetos/personal-interviewer/">
+        {publicAccess && step === 'setup' && (
+          <div className="workspace mb-6">
+            <a className="inline-block mb-3 text-sm text-emerald-300 hover:underline" href="/projetos/personal-interviewer/">
               {lang === 'pt-BR' ? '← Portfólio de Kleber Abreu' : '← Kleber Abreu’s portfolio'}
             </a>
-            <p>{hasVisitorKey
-              ? (lang === 'pt-BR' ? 'Chave da OpenAI informada nesta aba. O uso é cobrado na sua conta.' : 'OpenAI key entered in this tab. Usage is billed to your account.')
-              : (lang === 'pt-BR' ? 'Use sua chave da OpenAI para treinar. O consumo será cobrado na sua conta.' : 'Use your own OpenAI key to practice. Usage is billed to your account.')}</p>
+            <aside aria-labelledby="key-privacy" className="flex flex-wrap items-center gap-4 rounded-2xl border border-emerald-500/40 bg-slate-900/95 p-5 text-sm">
+              <div className="flex-1 min-w-[min(100%,24rem)]">
+                <h2 id="key-privacy" className="flex items-center gap-2 text-lg font-semibold text-emerald-300">
+                  <ShieldCheck aria-hidden="true" className="size-6 shrink-0" />
+                  {lang === 'pt-BR' ? 'O site não salva suas chaves de API' : 'This site does not store your API keys'}
+                </h2>
+                <p className="mt-2 leading-relaxed">{lang === 'pt-BR'
+                  ? 'Cada pessoa usa suas próprias chaves e paga pelo consumo na conta do provedor. As chaves ficam na memória desta aba. Recarregue a página para apagá-las.'
+                  : 'Use your own keys. Your provider bills your account. Keys stay in this tab’s memory until you clear them or reload the page.'}</p>
+                <p className="mt-1 leading-relaxed text-slate-400">{lang === 'pt-BR'
+                  ? 'O servidor encaminha os pedidos à OpenAI e ao Google sem gravar as chaves. O navegador acessa a OpenRouter diretamente. O rascunho, o currículo e os treinos salvos permanecem no navegador.'
+                  : 'The server forwards OpenAI and Google requests without saving keys. Your browser contacts OpenRouter directly. Drafts, résumés and saved practice sessions remain in the browser.'}</p>
+              </div>
+              <div className="w-full sm:w-auto">
+                <Button className="w-full" onClick={() => setShowSettings(true)}>{lang === 'pt-BR' ? 'Configurar minhas chaves' : 'Set up my keys'}</Button>
+                <p className="mt-2 text-center text-xs text-slate-300" role="status">{hasVisitorKey
+                  ? (lang === 'pt-BR' ? 'Chave da OpenAI informada nesta aba' : 'OpenAI key entered in this tab')
+                  : (lang === 'pt-BR' ? 'O treino padrão usa a OpenAI' : 'Default practice uses OpenAI')}</p>
+              </div>
+            </aside>
           </div>
-          <Button onClick={() => setShowSettings(true)}>{lang === 'pt-BR' ? 'Configurar minhas chaves' : 'Set up my keys'}</Button>
-        </aside>}
+        )}
         {step === 'setup' && <SetupForm onStart={handleStart} />}
 
         {step === 'preparing' && (
