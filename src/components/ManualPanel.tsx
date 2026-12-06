@@ -438,7 +438,7 @@ export default function ManualPanel({ onClose }: { onClose: () => void }) {
         className="w-full max-w-5xl h-[92vh] md:h-[88vh] flex flex-col p-0 overflow-hidden shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between gap-4 px-5 md:px-6 py-4 border-b border-slate-800 bg-gradient-to-r from-emerald-600/10 via-transparent to-emerald-600/10">
+        <div className="flex items-center justify-between gap-4 px-5 md:px-6 py-4 border-b border-slate-800 panel-art manual-art">
           <div className="flex items-center gap-3">
             <span className="p-2 rounded-xl bg-emerald-600/20 border border-emerald-500/30 text-emerald-300">
               <BookOpen className="w-5 h-5" />

@@ -124,7 +124,7 @@ export default function App() {
   }
 
   return (
-    <div className={`min-h-screen flex flex-col ${step === 'interview' ? 'studio' : 'dashboard'}`}>
+    <div data-stage={step} className={`min-h-screen flex flex-col ${step === 'interview' ? 'studio' : 'dashboard'}`}>
       <header className="sticky top-0 z-40 bg-slate-950/80 backdrop-blur-md border-b border-slate-800/60 no-print">
         <div className="container mx-auto px-4 md:px-6 py-3 flex flex-wrap sm:flex-nowrap items-center justify-between gap-y-2">
           <div className="flex w-full sm:w-auto items-center gap-2.5">
