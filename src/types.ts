@@ -5,6 +5,7 @@ export type UiLanguage = 'en-US' | 'pt-BR'
 export type VoiceReasoningMode = 'fast' | 'balanced' | 'deep'
 export type VoiceExpressiveness = 'standard' | 'expressive'
 
+export type TurnMode = 'automatic' | 'manual'
 /** Quem responde às perguntas: você (voz) ou a IA candidata (modo espectador). */
 export type CandidateMode = 'human' | 'ai'
 /** Engine da IA candidata: LLM texto + TTS (padrão) ou segunda sessão Gemini Live. */
@@ -38,6 +39,7 @@ export interface InterviewConfig {
   feedbackLanguage: Language
   stressMode: boolean
   candidateMode: CandidateMode
+  turnMode?: TurnMode
   voiceName: string
   voiceReasoningMode: VoiceReasoningMode
   voiceExpressiveness: VoiceExpressiveness

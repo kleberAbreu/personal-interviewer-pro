@@ -1,9 +1,10 @@
-import { GoogleGenAI, Modality, ThinkingLevel, Type, type LiveServerMessage, type Session, type UsageMetadata } from '@google/genai/web'
+import { EndSensitivity, GoogleGenAI, Modality, StartSensitivity, ThinkingLevel, Type, type LiveServerMessage, type Session, type UsageMetadata } from '@google/genai/web'
 import { supportsAffectiveDialog, supportsVoiceReasoning } from '../config/models'
 import type { VoiceReasoningMode, VoiceUsage } from '../types'
 import { b64Decode, b64Encode, floatTo16BitPcmBytes, MicCapture, PcmPlayer } from './audio'
 import { requestGeminiToken } from './broker'
 import type { VoiceCallbacks, VoiceSession, VoiceSessionOptions } from './types'
+import { InterviewTurns } from './interviewTurns'
 
 interface ParsedGeminiMessage {
   audioChunks: string[]
@@ -149,6 +150,11 @@ export async function startGeminiLive(
   const ai = new GoogleGenAI({ apiKey: credential.token, httpOptions: { apiVersion: 'v1beta' } })
   const mic = new MicCapture()
   const player = opts.playback ?? new PcmPlayer(24000)
+  const turns = opts.captureMic === false ? undefined : new InterviewTurns(opts.turnMode ?? 'automatic', cb.onTurnPhase)
+  const manual = turns?.mode === 'manual'
+  let activityOpen = false
+  let generating = false
+  let skipTail = false
   let closed = false
   let endRequested = false
   let kickoffSent = false
@@ -169,7 +175,10 @@ export async function startGeminiLive(
     (muted) => { mic.muted = muted },
     () => player.remainingSeconds(),
   )
-  player.onDrained = () => playbackMicGuard.releaseAfterQueueDrains()
+  player.onDrained = () => {
+    playbackMicGuard.releaseAfterQueueDrains()
+    turns?.drained()
+  }
 
   const flushTranscripts = () => {
     if (pendingInterviewer.trim()) cb.onTranscript('interviewer', pendingInterviewer.trim())
@@ -198,13 +207,18 @@ export async function startGeminiLive(
     if (opts.captureMic === false || micStarted) return
     micStarted = true
     void mic.start(16000, (chunk, durationSec) => {
+      if (!session || reconnecting || closed || turns?.phase !== 'listening') return
       fallbackInputTokens += durationSec * 25
       let sum = 0
       for (let i = 0; i < chunk.length; i++) sum += chunk[i] * chunk[i]
       cb.onAudioLevel(Math.sqrt(sum / chunk.length))
-      if (!session || reconnecting) return
       const data = b64Encode(floatTo16BitPcmBytes(chunk))
       try {
+        if (manual && !activityOpen) {
+          session.sendRealtimeInput({ activityStart: {} })
+          activityOpen = true
+        }
+        turns.record(chunk, durationSec)
         session.sendRealtimeInput({ audio: { data, mimeType: 'audio/pcm;rate=16000' } })
       } catch {
         // A frame can be dropped while a resumable connection is being swapped.
@@ -240,6 +254,11 @@ export async function startGeminiLive(
       model: opts.model,
       config: {
         responseModalities: [Modality.AUDIO],
+        ...(turns ? { realtimeInputConfig: { automaticActivityDetection: manual ? { disabled: true } : {
+          startOfSpeechSensitivity: StartSensitivity.START_SENSITIVITY_LOW,
+          endOfSpeechSensitivity: EndSensitivity.END_SENSITIVITY_LOW,
+          silenceDurationMs: 1600, prefixPaddingMs: 300,
+        } } } : {}),
         speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: opts.voiceName } } },
         ...(supportsVoiceReasoning(modelRef)
           ? { thinkingConfig: { thinkingLevel: GEMINI_THINKING_LEVEL[opts.reasoningMode] } }
@@ -269,13 +288,16 @@ export async function startGeminiLive(
           if (opts.kickoff !== false && !kickoffSent) {
             kickoffSent = true
             currentPromise
-              ?.then((activeSession) => activeSession.sendRealtimeInput({
-                text: opts.language === 'en-US'
+              ?.then((activeSession) => {
+                const text = opts.language === 'en-US'
                   ? 'The candidate has joined. Greet them and start the interview.'
-                  : 'O candidato entrou. Cumprimente-o e inicie a entrevista.',
-              }))
+                  : 'O candidato entrou. Cumprimente-o e inicie a entrevista.'
+                if (manual) activeSession.sendClientContent({ turns: [{ role: 'user', parts: [{ text }] }], turnComplete: true })
+                else activeSession.sendRealtimeInput({ text })
+              })
               .catch(() => cb.onError('Gemini could not start the interview.'))
           }
+          if (opts.kickoff === false) turns?.end(0)
           startMic()
         },
         onmessage: (message: LiveServerMessage) => {
@@ -287,7 +309,11 @@ export async function startGeminiLive(
             return
           }
 
+          const discarded = skipTail
           for (const encodedAudio of parsed.audioChunks) {
+            if (skipTail) continue
+            generating = true
+            turns?.playback()
             const bytes = b64Decode(encodedAudio)
             fallbackOutputTokens += (bytes.length / 2 / 24000) * 25
             // Gemini playback is client-managed PCM. Prevent the speaker output
@@ -299,17 +325,24 @@ export async function startGeminiLive(
             playbackMicGuard.releaseAfterQueueDrains()
             cb.onAudioChunk?.(bytes)
           }
-          pendingInterviewer += parsed.interviewerTranscript
+          if (!skipTail) pendingInterviewer += parsed.interviewerTranscript
           pendingCandidate += parsed.candidateTranscript
           if (parsed.usage) {
             turnHadUsage = true
             cb.onUsage(parsed.usage)
           }
           if (parsed.interrupted) {
+            generating = false
+            skipTail = false
             player.interrupt()
             playbackMicGuard.releaseAfterInterruption()
           }
           if (parsed.turnComplete) {
+            if (message.serverContent?.interactionStatus !== 'IN_PROGRESS') {
+              generating = false
+              if (!discarded && !parsed.interrupted && (!manual || turns?.phase !== 'listening')) turns?.end(player.remainingSeconds())
+              skipTail = false
+            }
             resumeAttempts = 0
             console.debug('[voice] Gemini turn complete', { queuedAudioMs: Math.round(player.remainingSeconds() * 1000) })
             flushTranscripts()
@@ -317,7 +350,7 @@ export async function startGeminiLive(
             cb.onTurnComplete?.()
             cb.onPlaybackEnd?.(player.remainingSeconds())
           }
-          if (parsed.endInterview && !endRequested) {
+          if (parsed.endInterview && !discarded && !endRequested) {
             endRequested = true
             flushTranscripts()
             flushFallbackUsage()
@@ -381,6 +414,22 @@ export async function startGeminiLive(
   }
 
   return {
+    interruptInterviewer: () => {
+      if (closed || reconnecting || !session || !turns?.takeFloor()) return
+      skipTail = generating
+      player.interrupt()
+      playbackMicGuard.releaseAfterInterruption()
+      if (manual && !activityOpen) {
+        session.sendRealtimeInput({ activityStart: {} })
+        activityOpen = true
+      }
+    },
+    submitAnswer: () => {
+      if (!session || closed || reconnecting || !activityOpen || !turns?.submit()) return false
+      session.sendRealtimeInput({ activityEnd: {} })
+      activityOpen = false
+      return true
+    },
     setMuted: (muted) => {
       playbackMicGuard.setUserMuted(muted)
     },

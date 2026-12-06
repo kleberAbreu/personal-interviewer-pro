@@ -38,9 +38,10 @@ async (page) => {
         const session = { stop(){}, setPaused(){}, setMuted(){} }
         export async function startVoiceSession(ref,opts,cb) {
           cb.onOpen()
+          cb.onTurnPhase("speaking")
           cb.onTranscript('interviewer', ${JSON.stringify(question)})
           cb.onTranscript('candidate', ${JSON.stringify(answer)})
-          return session
+          return {...session, interruptInterviewer(){cb.onTurnPhase("listening")}, submitAnswer(){if(opts.turnMode!=="manual")throw Error("wrong mode");cb.onTurnPhase("waiting");return true}}
         }
         export async function startSpectatorSession(opts,cb) {
           cb.onPhase('interviewer-speaking')
@@ -64,6 +65,12 @@ async (page) => {
     await page.getByRole('textbox', { name: /Job description/ }).fill('Manage credit risk and monitor lending policy experiments.')
     await page.getByRole('textbox', { name: /Your resume/ }).fill('Fictional analyst with experience designing credit strategies and tracking portfolio performance across multiple product lines.')
     await button(spectator ? /AI candidate \(spectator/ : /Me, by voice/)
+    if (!spectator) {
+      await button('When the interviewer responds')
+      await page.getByRole('option', { name: 'Only when I confirm' }).click()
+      await page.reload()
+      if (!await page.getByRole('button', { name: 'When the interviewer responds' }).getByText('Only when I confirm').count()) throw Error('Manual selection lost')
+    }
     await check()
     await button(/Prepare interview/)
     await page.getByText('Start interview', { exact: true }).waitFor()
@@ -74,6 +81,14 @@ async (page) => {
     // A language change must preserve the session and its single transcript pair.
     const languages = page.locator('header button[aria-pressed]')
     await languages.nth(1).click()
+    if (!spectator) {
+      await button('Quero falar')
+      await page.getByText('Sua vez de falar', { exact: true }).waitFor()
+      await check()
+      await button('Concluí minha resposta')
+      await page.getByText('Aguardando a entrevistadora', { exact: true }).waitFor()
+    }
+
     await check()
     await languages.first().click()
     await button('Pause')

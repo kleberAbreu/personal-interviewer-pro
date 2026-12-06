@@ -3,6 +3,7 @@ import { MicCapture, PcmPlayer, b64Decode, b64Encode, floatTo16BitPcmBytes, resa
 import type { VoiceUsage } from '../types'
 import { requestOpenAiClientSecret } from './broker'
 import type { VoiceCallbacks, VoiceSession, VoiceSessionOptions } from './types'
+import { InterviewTurns } from './interviewTurns'
 
 type JsonObject = Record<string, unknown>
 
@@ -50,12 +51,8 @@ function sessionUpdate(opts: VoiceSessionOptions) {
       audio: {
         input: {
           format: { type: 'audio/pcm', rate: 24000 },
-          turn_detection: {
-            type: 'server_vad',
-            threshold: 0.5,
-            silence_duration_ms: 700,
-            create_response: true,
-            interrupt_response: true,
+          turn_detection: opts.captureMic === false || opts.turnMode === 'manual' ? null : {
+            type: 'semantic_vad', eagerness: 'low', create_response: true, interrupt_response: false,
           },
           transcription: { model: 'gpt-transcribe' },
         },
@@ -91,7 +88,26 @@ export async function startOpenAiRealtime(opts: VoiceSessionOptions, cb: VoiceCa
   let inputSeconds = 0
   let outputSeconds = 0
   let currentAudio: { id: string; index: number; seconds: number } | undefined
-  let interruptedId: string | undefined
+  const turns = opts.captureMic === false ? undefined : new InterviewTurns(opts.turnMode ?? 'automatic', cb.onTurnPhase)
+  player.onDrained = () => turns?.drained()
+  let generating = false
+  let responseId: string | undefined
+  let skippedResponse: string | undefined
+  let skippedItem: string | undefined
+  let cancelEvent = ''
+  function interrupt() {
+    if (closed || paused || muted || !currentAudio || !turns?.takeFloor()) return
+    skippedResponse = responseId
+    skippedItem = currentAudio.id
+    const remaining = player.remainingSeconds()
+    player.interrupt()
+    if (generating && responseId) {
+      cancelEvent = 'cancel_' + responseId
+      send({ type: 'response.cancel', response_id: responseId, event_id: cancelEvent })
+    }
+    if (remaining > 0) send({ type: 'conversation.item.truncate', item_id: currentAudio.id, content_index: currentAudio.index,
+      audio_end_ms: Math.floor(Math.max(0, currentAudio.seconds - remaining) * 1000) })
+  }
   let resolveReady!: () => void
   let rejectReady!: (reason: Error) => void
   const handshake = new Promise<void>((resolve, reject) => { resolveReady = resolve; rejectReady = reject })
@@ -139,13 +155,21 @@ export async function startOpenAiRealtime(opts: VoiceSessionOptions, cb: VoiceCa
         clearTimeout(timer)
         resolveReady()
         cb.onOpen()
+        if (opts.kickoff === false) turns?.end(0)
         if (opts.kickoff !== false) {
           timeout(30000, 'VOICE_NO_AUDIO')
           send({ type: 'response.create' })
         }
         break
+      case 'response.created':
+        responseId = String(asObject(event.response).id)
+        generating = true
+        currentAudio = undefined
+        turns?.wait()
+        break
       case 'response.output_audio.delta': {
-        if (event.item_id === interruptedId && interruptedId !== undefined) break
+        if ((skippedItem && event.item_id === skippedItem) || (skippedResponse && event.response_id === skippedResponse)) break
+        turns?.playback()
         clearTimeout(timer)
         const bytes = b64Decode(String(event.delta))
         const seconds = bytes.length / 48000
@@ -158,16 +182,6 @@ export async function startOpenAiRealtime(opts: VoiceSessionOptions, cb: VoiceCa
         cb.onAudioChunk?.(bytes)
         break
       }
-      case 'input_audio_buffer.speech_started': {
-        const queued = player.remainingSeconds()
-        if (currentAudio && queued > 0) {
-          interruptedId = currentAudio.id
-          player.interrupt()
-          send({ type: 'conversation.item.truncate', item_id: currentAudio.id, content_index: currentAudio.index,
-            audio_end_ms: Math.floor(Math.max(0, currentAudio.seconds - queued) * 1000) })
-        }
-        break
-      }
       case 'response.output_audio_transcript.done':
       case 'conversation.item.input_audio_transcription.completed':
         if (typeof event.transcript === 'string' && event.transcript.trim()) {
@@ -175,13 +189,19 @@ export async function startOpenAiRealtime(opts: VoiceSessionOptions, cb: VoiceCa
         }
         break
       case 'response.function_call_arguments.done':
-        if (event.name === 'end_interview') finishInterview()
+        if ((!skippedResponse || event.response_id !== skippedResponse) && event.name === 'end_interview') finishInterview()
         break
       case 'response.done': {
         const response = asObject(event.response)
         cb.onUsage(parseOpenAiUsage(event) ?? { inputAudioTokens: Math.round(inputSeconds * 10),
           outputAudioTokens: Math.round(outputSeconds * 20), inputTextTokens: 0, outputTextTokens: 0, cachedInputTokens: 0, estimated: true })
         inputSeconds = outputSeconds = 0
+        if (skippedResponse && response.id === skippedResponse) {
+          if (responseId === response.id) generating = false
+          break
+        }
+        generating = false
+        turns?.end(player.remainingSeconds())
         if (response.status === 'failed') {
           fail(String(asObject(asObject(response.status_details).error).message || 'VOICE_NO_AUDIO'))
           break
@@ -191,6 +211,8 @@ export async function startOpenAiRealtime(opts: VoiceSessionOptions, cb: VoiceCa
         break
       }
       case 'error':
+        // Generation can finish on the server just before the user clicks.
+        if (cancelEvent && asObject(event.error).event_id === cancelEvent && asObject(event.error).code === 'response_cancel_not_active') break
         fail(String(asObject(event.error).message || 'VOICE_CONNECTION_LOST'))
         break
     }
@@ -200,7 +222,8 @@ export async function startOpenAiRealtime(opts: VoiceSessionOptions, cb: VoiceCa
     if (opts.captureMic !== false) {
       timeout(45000, 'VOICE_MIC_TIMEOUT')
       await mic.start(24000, (samples, seconds) => {
-        if (!ready || closed || muted || paused) return
+        if (!ready || closed || muted || paused || turns?.phase !== 'listening') return
+        turns.record(samples, seconds)
         if (performance.now() - lastMeter > 80) {
           lastMeter = performance.now()
           cb.onAudioLevel(Math.sqrt(samples.reduce((sum, x) => sum + x * x, 0) / samples.length))
@@ -228,6 +251,13 @@ export async function startOpenAiRealtime(opts: VoiceSessionOptions, cb: VoiceCa
     : e?.name === 'NotFoundError' ? 'VOICE_MIC_MISSING' : String(e?.message || 'VOICE_CONNECTION_LOST')))
   await handshake
   return {
+    interruptInterviewer: interrupt,
+    submitAnswer: () => {
+      if (closed || paused || !turns?.submit()) return false
+      send({ type: 'input_audio_buffer.commit' })
+      send({ type: 'response.create' })
+      return true
+    },
     setMuted: value => { muted = value; mic.muted = muted || paused },
     setPaused: value => {
       paused = value

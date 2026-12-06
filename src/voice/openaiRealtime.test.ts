@@ -53,14 +53,14 @@ class Socket {
   events() { return this.sent.map(s => JSON.parse(s)) }
 }
 
-function start(signal?: AbortSignal) {
+function start(signal?: AbortSignal, turnMode: 'automatic' | 'manual' = 'automatic') {
   vi.stubGlobal('WebSocket', Socket)
   mocks.secret.mockResolvedValue({ value: 'temporary', expiresAt: Date.now() / 1000 + 60 })
   const cb = { onOpen: vi.fn(), onAudioLevel: vi.fn(), onClose: vi.fn(), onUsage: vi.fn(),
-    onEndRequested: vi.fn(), onError: vi.fn(), onTranscript: vi.fn() }
+    onTurnPhase: vi.fn(), onEndRequested: vi.fn(), onError: vi.fn(), onTranscript: vi.fn() }
   const promise = startOpenAiRealtime({
     model: 'gpt-realtime-2.1', voiceName: 'cedar', language: 'pt-BR', durationMinutes: 30,
-    systemInstruction: 'Say hello.', reasoningMode: 'balanced', expressiveness: 'standard', signal,
+    systemInstruction: 'Say hello.', reasoningMode: 'balanced', expressiveness: 'standard', signal, turnMode,
   }, cb)
   return { promise, cb }
 }
@@ -88,6 +88,21 @@ it('starts only after the configured session is acknowledged and streams both di
   const session = await promise
   expect(cb.onOpen).toHaveBeenCalledOnce()
   expect(ws.events().filter(e => e.type === 'response.create')).toHaveLength(1)
+  expect(ws.events()[0].session.audio.input.turn_detection).toMatchObject({ type: 'semantic_vad', eagerness: 'low', interrupt_response: false })
+  ws.receive({ type: 'response.created', response: { id: 'r' } })
+  ws.receive({ type: 'response.output_audio.delta', response_id: 'r', item_id: 'a', delta: 'AQI=' })
+  expect(mocks.player.playPcm16).toHaveBeenCalledWith(new Uint8Array([1, 2]))
+  mocks.player.remainingSeconds.mockReturnValue(0.1)
+  ws.receive({ type: 'input_audio_buffer.speech_started' })
+  capture(new Float32Array([0.9]), 0.02)
+  expect(ws.events().map(e => e.type)).not.toContain('input_audio_buffer.append')
+  expect(mocks.player.interrupt).not.toHaveBeenCalled()
+  session.interruptInterviewer?.()
+  session.interruptInterviewer?.()
+  expect(ws.events().filter(e => e.type === 'response.cancel')).toHaveLength(1)
+  expect(ws.events().at(-1)).toMatchObject({ type: 'conversation.item.truncate', item_id: 'a', audio_end_ms: 0 })
+  ws.receive({ type: 'response.output_audio.delta', response_id: 'r', item_id: 'a', delta: 'AQI=' })
+  expect(mocks.player.playPcm16).toHaveBeenCalledOnce()
   capture(new Float32Array([0.1]), 0.02)
   expect(ws.events().at(-1).type).toBe('input_audio_buffer.append')
   session.setPaused(true)
@@ -97,13 +112,6 @@ it('starts only after the configured session is acknowledged and streams both di
   capture(new Float32Array([0.1]), 0.02)
   expect(ws.events().filter(e => e.type === 'input_audio_buffer.append')).toHaveLength(1)
   expect(mocks.player.pause).toHaveBeenCalledOnce()
-  ws.receive({ type: 'response.output_audio.delta', item_id: 'a', delta: 'AQI=' })
-  expect(mocks.player.playPcm16).toHaveBeenCalledWith(new Uint8Array([1, 2]))
-  mocks.player.remainingSeconds.mockReturnValue(0.1)
-  ws.receive({ type: 'input_audio_buffer.speech_started' })
-  expect(ws.events().at(-1)).toMatchObject({ type: 'conversation.item.truncate', item_id: 'a', audio_end_ms: 0 })
-  ws.receive({ type: 'response.output_audio.delta', item_id: 'a', delta: 'AQI=' })
-  expect(mocks.player.playPcm16).toHaveBeenCalledOnce()
   ws.receive({ type: 'conversation.item.input_audio_transcription.completed', transcript: 'Teste' })
   expect(cb.onTranscript).toHaveBeenCalledWith('candidate', 'Teste')
   ws.receive({ type: 'response.function_call_arguments.done', name: 'end_interview' })
@@ -141,4 +149,33 @@ it('closes the microphone when permission is denied and reports a specific error
   await expect(promise).rejects.toThrow('VOICE_MIC_DENIED')
   expect(mocks.secret).not.toHaveBeenCalled()
   expect(mocks.player.close).toHaveBeenCalledOnce()
+})
+
+it('does not submit a manual answer on silence, playback or a second click', async () => {
+  const { promise, cb } = start(undefined, 'manual')
+  await vi.waitFor(() => expect(Socket.latest).toBeDefined())
+  const ws = Socket.latest!
+  ws.receive({ type: 'session.created' })
+  expect(ws.events()[0].session.audio.input.turn_detection).toBeNull()
+  ws.receive({ type: 'session.updated' })
+  const session = await promise
+  ws.receive({ type: 'response.created', response: { id: 'r' } })
+  ws.receive({ type: 'response.output_audio.delta', response_id: 'r', item_id: 'a', delta: 'AQI=' })
+  mocks.player.remainingSeconds.mockReturnValue(2)
+  ws.receive({ type: 'response.done', response: { id: 'r', status: 'completed' } })
+  const capture = mocks.mic.start.mock.calls[0][1]
+  capture(new Float32Array([1]), 1)
+  expect(session.submitAnswer?.()).toBe(false)
+  expect(cb.onTurnPhase).toHaveBeenLastCalledWith('speaking')
+  ;(mocks.player as typeof mocks.player & { onDrained(): void }).onDrained()
+  expect(cb.onTurnPhase).toHaveBeenLastCalledWith('listening')
+  capture(new Float32Array([0]), 3)
+  expect(session.submitAnswer?.()).toBe(false)
+  capture(new Float32Array([0.03]), 1)
+  capture(new Float32Array([0]), 10)
+  expect(ws.events().filter(e => e.type === 'input_audio_buffer.commit')).toHaveLength(0)
+  expect(session.submitAnswer?.()).toBe(true)
+  expect(session.submitAnswer?.()).toBe(false)
+  expect(ws.events().slice(-2).map(e => e.type)).toEqual(['input_audio_buffer.commit', 'response.create'])
+  session.stop()
 })

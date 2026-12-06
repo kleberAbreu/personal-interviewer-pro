@@ -62,6 +62,7 @@ export default function SetupForm({ onStart }: {
     area, customArea: customArea || undefined, interviewType,
     interviewLanguage, feedbackLanguage, stressMode, candidateMode, voiceName: selectedVoiceName,
     voiceReasoningMode, voiceExpressiveness: selectedExpressiveness,
+    ...(draft.fields.turnMode === 'manual' ? { turnMode: 'manual' as const } : {}),
     duration, weights, jobDescription, cvText,
   }
 
@@ -236,6 +237,18 @@ export default function SetupForm({ onStart }: {
                 <Bot className="w-4 h-4" /> {t.candidate.ai}
               </button>
             </div>
+            {candidateMode === 'human' && (
+              <Field label={pt ? 'Quando a entrevistadora responde' : 'When the interviewer responds'}
+                hint={draft.fields.turnMode === 'manual'
+                  ? (pt ? 'Fale no seu ritmo. Toque em “Concluí minha resposta” quando terminar.' : 'Speak at your own pace. Select “I’ve finished my answer” when ready.')
+                  : (pt ? 'Você pode fazer pausas para pensar. Para interromper a pergunta, toque em “Quero falar”.' : 'The interviewer allows time for pauses. Select “I want to speak” to interrupt a question.')}>
+                <Select value={draft.fields.turnMode ?? 'automatic'} ariaLabel={pt ? 'Quando a entrevistadora responde' : 'When the interviewer responds'}
+                  options={[
+                    { value: 'automatic', label: pt ? 'Automaticamente' : 'Automatically' },
+                    { value: 'manual', label: pt ? 'Só quando eu concluir' : 'Only when I confirm' },
+                  ]} onChange={v => update('turnMode', v === 'manual' ? 'manual' : 'automatic')} />
+              </Field>
+            )}
             {candidateMode === 'ai' && (
               <p className="text-xs text-emerald-300/90 bg-emerald-500/10 border border-emerald-500/20 rounded-xl px-3 py-2">
                 {t.candidate.hint}

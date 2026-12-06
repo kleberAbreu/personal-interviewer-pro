@@ -1,0 +1,54 @@
+import { afterEach, expect, it, vi } from 'vitest'
+import type { LiveConnectParameters } from '@google/genai/web'
+import { startGeminiLive } from './geminiLive'
+
+const m = vi.hoisted(() => ({
+  connect: vi.fn(), start: vi.fn(), remaining: vi.fn(), interrupt: vi.fn(), play: vi.fn(),
+  send: vi.fn(), text: vi.fn(),
+}))
+vi.mock('@google/genai/web', async importOriginal => ({
+  ...await importOriginal<typeof import('@google/genai/web')>(),
+  GoogleGenAI: class { live = { connect: m.connect } },
+}))
+vi.mock('./broker', () => ({ requestGeminiToken: async () => ({ token: 'test', expiresAt: new Date(Date.now() + 60000).toISOString() }) }))
+vi.mock('./audio', async importOriginal => ({
+  ...await importOriginal<typeof import('./audio')>(),
+  MicCapture: class { start = m.start; stop() {} },
+  PcmPlayer: class { remainingSeconds = m.remaining; interrupt = m.interrupt; playPcm16 = m.play; close() {} },
+}))
+afterEach(() => vi.resetAllMocks())
+
+it.each(['manual', 'automatic'] as const)('controls Gemini microphone frames and turn boundaries in %s mode', async turnMode => {
+  m.remaining.mockReturnValue(0)
+  m.start.mockResolvedValue(undefined)
+  m.connect.mockResolvedValue({ sendRealtimeInput: m.send, sendClientContent: m.text, close() {} })
+  const onTurnPhase = vi.fn()
+  const session = await startGeminiLive({
+    model: 'gemini-4-live', voiceName: 'Kore', language: 'pt-BR', durationMinutes: 30,
+    systemInstruction: 'Test', reasoningMode: 'fast', expressiveness: 'standard', turnMode,
+  }, { onOpen: vi.fn(), onUsage: vi.fn(), onClose: vi.fn(), onError: vi.fn(), onEndRequested: vi.fn(), onAudioLevel: vi.fn(), onTranscript: vi.fn(), onTurnPhase })
+  try {
+    const { config, callbacks } = m.connect.mock.calls[0][0] as LiveConnectParameters
+    expect(config?.realtimeInputConfig?.automaticActivityDetection).toMatchObject(
+      turnMode === 'manual' ? { disabled: true } : { silenceDurationMs: 1600 })
+    callbacks.onopen?.()
+    await Promise.resolve()
+    const capture = m.start.mock.calls[0][1]
+    const chunk = { serverContent: { modelTurn: { parts: [{ inlineData: { data: 'AQI=' } }] } } }
+    callbacks.onmessage(chunk)
+    capture(new Float32Array([0.2]), 0.5)
+    expect(onTurnPhase).toHaveBeenLastCalledWith('speaking')
+    expect(m.send.mock.calls.filter(([x]) => x.audio)).toHaveLength(0)
+    session.interruptInterviewer?.()
+    callbacks.onmessage(chunk)
+    expect(m.play).toHaveBeenCalledOnce()
+    expect(onTurnPhase).toHaveBeenLastCalledWith('listening')
+    capture(new Float32Array([0.2]), 0.5)
+    capture(new Float32Array([0]), 7)
+    expect(m.send.mock.calls.filter(([x]) => x.audio)).toHaveLength(2)
+    expect(m.send.mock.calls.filter(([x]) => x.activityEnd)).toHaveLength(0)
+    expect(session.submitAnswer?.()).toBe(turnMode === 'manual')
+    expect(session.submitAnswer?.()).toBe(false)
+    expect(m.send.mock.calls.filter(([x]) => x.activityEnd)).toHaveLength(turnMode === 'manual' ? 1 : 0)
+  } finally { session.stop() }
+})
