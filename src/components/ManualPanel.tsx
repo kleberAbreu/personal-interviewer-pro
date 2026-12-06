@@ -205,12 +205,12 @@ const MANUAL_COPY: Record<UiLanguage, ManualCopy> = {
       bullets: [
         'The central orb reacts while the interview is running.',
         'Speak naturally; the interviewer listens and responds by voice.',
-        'You can interrupt the interviewer by speaking over it.',
+        'Select “I want to speak” to interrupt the question.',
         'Listen to each question and ask for clarification if needed. The transcript appears after the interview.',
       ],
       buttonsTitle: 'Controls',
       buttons: [
-        { icon: <MicOff className="w-4 h-4" />, title: 'Microphone', body: 'Mute or unmute your microphone.' },
+        { icon: <MicOff className="w-4 h-4" />, title: 'Microphone', body: 'Mute or unmute your microphone. Choose “Only when I confirm” during setup to send each answer with a button.' },
         { icon: <Pause className="w-4 h-4" />, title: 'Pause / Resume', body: 'Pause the session to take notes without sending audio.' },
         { icon: <PhoneOff className="w-4 h-4" />, title: 'End interview', body: 'Finish the conversation and generate the report.' },
       ],
@@ -354,12 +354,12 @@ const MANUAL_COPY: Record<UiLanguage, ManualCopy> = {
       bullets: [
         'O orbe central reage enquanto a entrevista roda.',
         'Fale naturalmente; o entrevistador ouve e responde por voz.',
-        'Voce pode interromper falando por cima dele.',
+        'Toque em “Quero falar” para interromper a pergunta.',
         'Ouça cada pergunta e peça esclarecimentos se precisar. A transcrição aparece após a entrevista.',
       ],
       buttonsTitle: 'Controles',
       buttons: [
-        { icon: <MicOff className="w-4 h-4" />, title: 'Microfone', body: 'Silencia ou reativa seu microfone.' },
+        { icon: <MicOff className="w-4 h-4" />, title: 'Microfone', body: 'Silencie ou reative o microfone. Na preparação, escolha “Só quando eu concluir” para passar a palavra apenas ao tocar em “Concluí minha resposta”.' },
         { icon: <Pause className="w-4 h-4" />, title: 'Pausar / Retomar', body: 'Pausa a sessao para anotar sem enviar audio.' },
         { icon: <PhoneOff className="w-4 h-4" />, title: 'Encerrar entrevista', body: 'Finaliza a conversa e gera o relatorio.' },
       ],

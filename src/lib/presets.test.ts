@@ -29,6 +29,14 @@ describe('saved interviews', () => {
     expect(readPresets()[0].settings).not.toHaveProperty('usdToBrl')
   })
 
+  it('saves the manual answer mode without invalidating a prepared interview', () => {
+    const manual: Preset = { ...preset, config: { ...preset.config, turnMode: 'manual' } }
+    writePreset(undefined, manual)
+    expect(readPresets()[0].config.turnMode).toBe('manual')
+    expect(samePlanningInputs(preset, manual)).toBe(true)
+    expect(sameSnapshot(preset, manual)).toBe(false)
+  })
+
   it('copies, renames and removes independently and rejects stale edits or duplicate names', () => {
     writePreset(undefined, preset)
     const copy = { ...preset, id: 'b', name: 'Second' }

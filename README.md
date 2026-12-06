@@ -35,9 +35,11 @@ Prices are estimates from the [OpenRouter catalog](https://openrouter.ai/api/v1/
 OpenRouter reported cost takes precedence when present. Auto otherwise uses a
 rough estimate. Long context, caching and provider tiers can change billing.
 
-Gemini uses microphone gating during speaker playback to prevent echo-driven
-interruptions. Wait for the interviewer to finish before answering. Pausing
-preserves the playback queue. OpenAI uses server-side speech detection and client-side audio playback.
+In a human interview the microphone sends no audio while the interviewer speaks.
+Use **I want to speak** to interrupt deliberately. Automatic mode uses patient
+semantic turn detection on OpenAI and a longer silence window on Gemini. Choose
+**Only when I confirm** during setup to submit each answer by button instead.
+Saved interviews remember this choice. Pausing preserves the playback queue.
 
 ## Run Locally
 

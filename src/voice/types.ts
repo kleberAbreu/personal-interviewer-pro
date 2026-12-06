@@ -1,4 +1,4 @@
-import type { Language, VoiceExpressiveness, VoiceReasoningMode, VoiceUsage } from '../types'
+import type { Language, TurnMode, VoiceExpressiveness, VoiceReasoningMode, VoiceUsage } from '../types'
 
 export interface VoiceSessionOptions {
   model: string
@@ -13,6 +13,7 @@ export interface VoiceSessionOptions {
    * a "voz" da candidata entra como texto via VoiceSession.sendText.
    */
   captureMic?: boolean
+  turnMode?: TurnMode
   signal?: AbortSignal
   playback?: import('./audio').PcmPlayer
   /** Envia o kickoff inicial pedindo para o modelo começar (default true). */
@@ -23,6 +24,7 @@ export interface VoiceSessionOptions {
 
 export interface VoiceCallbacks {
   onOpen: () => void
+  onTurnPhase?: (phase: import('./interviewTurns').TurnPhase) => void
   onAudioLevel: (level: number) => void
   onTranscript: (role: 'interviewer' | 'candidate', text: string) => void
   /** Fim de um turno de fala do modelo (transcrições já emitidas). Usado pelo modo espectador. */
@@ -40,6 +42,8 @@ export interface VoiceCallbacks {
 }
 
 export interface VoiceSession {
+  interruptInterviewer?: () => void
+  submitAnswer?: () => boolean
   setMuted: (muted: boolean) => void
   /** Pausa/retoma sem perder contexto: não envia microfone e suspende o áudio. */
   setPaused: (paused: boolean) => void

@@ -1,7 +1,7 @@
 import { modelInfo } from '../config/models'
 import { StudioOrb } from './StudioOrb'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { AlertCircle, Clock, DollarSign, Mic, MicOff, NotebookPen, Pause, PhoneOff, Play, RefreshCw } from 'lucide-react'
+import { AlertCircle, Clock, DollarSign, Mic, MicOff, Hand, Check, NotebookPen, Pause, PhoneOff, Play, RefreshCw } from 'lucide-react'
 import { buildInterviewerPrompt } from '../config/prompts'
 import { formatAppError, liveCopy } from '../i18n'
 import { addVoiceUsage, emptyVoiceUsage, voiceCostUsd, formatBrl } from '../services/cost'
@@ -10,6 +10,8 @@ import { startVoiceSession, type VoiceSession } from '../voice'
 import { getVoiceBrokerStatus } from '../voice/broker'
 import type { CompanyBrief, InterviewConfig, InterviewPlan, TranscriptEntry } from '../types'
 import { Button, Card } from './ui'
+
+import type { TurnPhase } from '../voice/interviewTurns'
 
 interface Props {
   config: InterviewConfig
@@ -25,6 +27,9 @@ export default function LiveInterview({ config, brief, plan, previousCostUsd, on
   const [connected, setConnected] = useState(false)
   const [muted, setMuted] = useState(false)
   const [paused, setPaused] = useState(false)
+  const manual = config.turnMode === 'manual'
+  const [turn, setTurn] = useState<TurnPhase>('waiting')
+  const [emptyAnswer, setEmptyAnswer] = useState(false)
   const [notes, setNotes] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [level, setLevel] = useState(0)
@@ -55,6 +60,8 @@ export default function LiveInterview({ config, brief, plan, previousCostUsd, on
     const attempt = new AbortController()
     attemptRef.current = attempt
     setPaused(false)
+    setTurn('waiting')
+    setEmptyAnswer(false)
     setMuted(false)
     setError(null)
     setConnected(false)
@@ -78,6 +85,7 @@ export default function LiveInterview({ config, brief, plan, previousCostUsd, on
       if (interviewerRef.provider === 'gemini' && !brokerStatus.gemini) throw new Error(t.missingGemini)
       const session = await startVoiceSession(interviewerRef, {
         signal: attempt.signal,
+        turnMode: config.turnMode,
         model: interviewerRef.model,
         voiceName: config.voiceName,
         systemInstruction,
@@ -87,6 +95,9 @@ export default function LiveInterview({ config, brief, plan, previousCostUsd, on
         expressiveness: config.voiceExpressiveness,
       }, {
         onOpen: () => { if (!attempt.signal.aborted) setConnected(true) },
+        onTurnPhase: phase => {
+          if (!attempt.signal.aborted) { setTurn(phase); setEmptyAnswer(false); setLevel(0) }
+        },
         onAudioLevel: value => { if (!attempt.signal.aborted) setLevel(value) },
         onTranscript: (role, text) => {
           if (attempt.signal.aborted) return
@@ -185,12 +196,13 @@ export default function LiveInterview({ config, brief, plan, previousCostUsd, on
 
       <div className="text-center">
         <h2 role="status" className="text-2xl font-bold">
-          {error ? t.connectFailed : !connected ? t.connecting : paused ? t.paused : t.running}
+          {error ? t.connectFailed : !connected ? t.connecting : paused ? t.paused : turn === 'speaking' ? t.speaking : turn === 'listening' ? t.yourTurn : t.waitingTurn}
         </h2>
         <p className="text-slate-400 mt-1 text-sm max-w-md">
           {paused
             ? t.pausedBody
-            : muted ? t.unmute : t.listenHint}
+            : muted ? t.unmute : !connected ? t.listenHint : turn === 'speaking' ? t.interruptHint
+              : turn === 'listening' ? (manual ? t.manualHint : t.automaticHint) : t.waitingAudio}
           {!paused && overtime && t.overtime}
         </p>
       </div>
@@ -207,6 +219,18 @@ export default function LiveInterview({ config, brief, plan, previousCostUsd, on
         </Card>
       )}
 
+      {connected && !error && !paused && (turn === 'speaking' || (manual && turn === 'listening')) && (
+        <div className="flex flex-col items-center gap-2">
+          {turn === 'speaking'
+            ? <Button disabled={muted} onClick={() => sessionRef.current?.interruptInterviewer?.()}>
+                <span className="flex items-center gap-2"><Hand className="w-4 h-4" />{t.takeFloor}</span>
+              </Button>
+            : <Button onClick={() => setEmptyAnswer(!sessionRef.current?.submitAnswer?.())}>
+                <span className="flex items-center gap-2"><Check className="w-4 h-4" />{t.submitAnswer}</span>
+              </Button>}
+          {emptyAnswer && <p role="status" className="text-sm text-amber-200">{t.emptyAnswer}</p>}
+        </div>
+      )}
       {!error && (
         <div className="flex flex-wrap gap-4 justify-center items-center">
           <button
