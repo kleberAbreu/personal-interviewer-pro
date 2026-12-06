@@ -43,7 +43,8 @@ function requireOpenRouterKey(keys: ApiKeys): string {
 async function readError(res: Response): Promise<string> {
   const text = await res.text()
   try {
-    const parsed = JSON.parse(text) as { error?: { message?: string }; message?: string }
+    const parsed = JSON.parse(text) as { error?: string | { message?: string }; message?: string }
+    if (typeof parsed.error === 'string') return sanitizeErrorMessage(parsed.error)
     return sanitizeErrorMessage(parsed.error?.message ?? parsed.message ?? text.slice(0, 300))
   } catch {
     return sanitizeErrorMessage(text.slice(0, 300))
@@ -58,27 +59,27 @@ interface CompletionBody {
 }
 
 async function completions(ref: ModelRef, keys: ApiKeys, body: CompletionBody): Promise<ChatResult> {
-  if (ref.provider !== 'openrouter') {
-    throw new Error('Text roles require an OpenRouter model.')
+  const direct = ref.provider === 'openai'
+  if (!direct && ref.provider !== 'openrouter') throw new Error('Unsupported text provider.')
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+  if (!direct) {
+    headers.Authorization = `Bearer ${requireOpenRouterKey(keys)}`
+    headers['HTTP-Referer'] = APP_REFERER
+    headers['X-Title'] = APP_TITLE
   }
-
-  const res = await fetch(`${OPENROUTER_BASE_URL}/chat/completions`, {
-    signal: AbortSignal.timeout(120000),
+  const res = await fetch(direct ? '/api/text/openai' : `${OPENROUTER_BASE_URL}/chat/completions`, {
+    signal: AbortSignal.timeout(direct ? 255000 : 120000),
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${requireOpenRouterKey(keys)}`,
-      'HTTP-Referer': APP_REFERER,
-      'X-Title': APP_TITLE,
-    },
+    headers,
     body: JSON.stringify(body),
   })
 
-  if (!res.ok) throw new Error(`OpenRouter ${res.status}: ${await readError(res)}`)
+  if (!res.ok) throw new Error(`${direct ? 'OpenAI' : 'OpenRouter'} ${res.status}: ${await readError(res)}`)
   const data = await res.json()
   return {
     text: data?.choices?.[0]?.message?.content ?? '',
     usage: {
+      ...(typeof data.usage?.cost === 'number' && data.usage.cost >= 0 ? { costUsd: data.usage.cost } : {}),
       inputTokens: data?.usage?.prompt_tokens ?? 0,
       outputTokens: data?.usage?.completion_tokens ?? 0,
     },

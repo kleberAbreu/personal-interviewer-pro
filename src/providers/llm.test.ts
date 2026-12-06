@@ -38,3 +38,16 @@ describe('OpenRouter text model compatibility', () => {
     expect(body).not.toHaveProperty('max_completion_tokens')
   })
 })
+
+it('routes direct GPT to the broker without requiring or forwarding browser credentials', async () => {
+  const request = vi.fn().mockResolvedValue(Response.json({
+    choices: [{ message: { content: '{}' } }], usage: { prompt_tokens: 10, completion_tokens: 5 },
+  }))
+  vi.stubGlobal('fetch', request)
+  const result = await chatJson({
+    ref: { provider: 'openai', model: 'gpt-6.2-sol' }, keys: { openrouter: '' }, system: 'JSON', user: 'Test',
+  })
+  expect(request.mock.calls[0][0]).toBe('/api/text/openai')
+  expect(request.mock.calls[0][1].headers).not.toHaveProperty('Authorization')
+  expect(result.usage).toEqual({ inputTokens: 10, outputTokens: 5 })
+})

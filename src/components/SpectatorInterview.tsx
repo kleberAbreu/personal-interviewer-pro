@@ -120,7 +120,8 @@ export default function SpectatorInterview({ config, brief, plan, previousCostUs
       setError(t.missingGemini)
       return
     }
-    if (currentInterviewerRef.provider === 'openai' && !brokerStatus.openai) {
+    const needsOpenAi = currentInterviewerRef.provider === 'openai' || (currentEngine === 'text-tts' && currentCandidateRef.provider === 'openai')
+    if (needsOpenAi && !brokerStatus.openai) {
       setError(t.missingOpenAi)
       return
     }
@@ -128,7 +129,7 @@ export default function SpectatorInterview({ config, brief, plan, previousCostUs
       setError(t.dualRequiresGemini)
       return
     }
-    if (currentEngine === 'text-tts' && !currentSettings.keys.openrouter?.trim()) {
+    if (currentEngine === 'text-tts' && currentCandidateRef.provider === 'openrouter' && !currentSettings.keys.openrouter?.trim()) {
       setError(t.missingOpenRouter)
       return
     }

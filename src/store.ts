@@ -40,7 +40,7 @@ function normalizeModel(role: AgentRole, ref: ModelRef | undefined): ModelRef {
   if (role === 'interviewer') {
     return ref?.provider === 'gemini' || ref?.provider === 'openai' ? ref : DEFAULT_MODELS.interviewer
   }
-  return ref?.provider === 'openrouter' ? ref : DEFAULT_MODELS[role]
+  return ref?.provider === 'openrouter' || ref?.provider === 'openai' ? ref : DEFAULT_MODELS[role]
 }
 
 export function migrateSettingsState(persisted: unknown, version: number): Partial<SettingsState> {
@@ -50,7 +50,7 @@ export function migrateSettingsState(persisted: unknown, version: number): Parti
   let models = normalizeModels(state.models)
   const uiLanguage = state.uiLanguage ?? 'en-US'
   if (version < 9) {
-    if (models.interviewer.provider === 'gemini') models = { ...models, interviewer: DEFAULT_MODELS.interviewer }
+    if (models.interviewer.provider === 'gemini') models = { ...models, interviewer: { provider: 'gemini', model: 'gemini-3.8-live' } }
     for (const role of Object.keys(models) as AgentRole[]) {
       if (models[role].model === '~openai/gpt-latest') models[role] = { provider: 'openrouter', model: 'openai/gpt-6.1-sol' }
       if (models[role].model === 'anthropic/claude-opus-5-fast') models[role] = { provider: 'openrouter', model: 'anthropic/claude-opus-5' }

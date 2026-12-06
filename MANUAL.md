@@ -22,32 +22,18 @@ loopback-only architecture through the `interview-pro` command.
 
 ## 2. Provider Keys
 
-Open **Settings -> API keys** to configure the OpenRouter BYOK key used by the
-Researcher, Planner, Analyst, and AI Candidate. This key remains in browser
-`localStorage` and is sent directly to OpenRouter. Voice does not use it.
+Save an OpenAI key for standard interviews. The server uses it for direct GPT
+text and Realtime voice. Gemini is required for Google voice and spectator audio.
+Only the optional OpenRouter key is kept in browser storage. OpenRouter models
+use separate billing, including GPT models selected through that route.
 
-In the same first tab, configure OpenAI for GPT Realtime and Gemini for Gemini
-Live and candidate TTS. You can add, replace, or remove each voice key without
-restarting the app. The interface displays only configured/not-configured
-status and never reads a saved key back from the broker.
+## 3. Choose models
 
-## 3. Choose The Interviewer
-
-Open **Settings -> Models** and select one of the voice presets:
-
-- **Default:** Gemini 3.8 Live, with built-in reasoning.
-- **Premium:** GPT Realtime 2.1 over WebRTC.
-- **Economy:** GPT Realtime 2.1 mini over WebRTC.
-- **Voice quality:** GPT Realtime 1.5 over WebRTC.
-
-Preview badges identify models that are not generally available. Cost and
-transport metadata appear below each voice model.
-
-Text roles use OpenRouter and now include the GPT-5.6 family (Sol, Terra, and
-Luna), Claude Opus 5 and Opus 5, Claude Sonnet 5, and `Latest` aliases for
-the main GPT and Opus families. Choose a fixed model when reproducibility
-matters, or a `Latest` alias when you prefer automatic upgrades. Existing
-GPT-5.5, Opus 4.8, Gemini, Fable, and DeepSeek choices remain available.
+Existing choices are preserved. In **Settings → Models**, apply direct OpenAI
+to select GPT-6.2 Sol for preparation and reports, GPT Realtime 2.1 for voice
+and GPT-6.1 Terra for candidate text. This also selects text plus Gemini TTS.
+For cheaper voice choose Realtime 2.1 mini. Google options include Gemini 4 Live
+and 3.8 Live for voice and Gemini 4 text models through OpenRouter.
 
 ## 4. Prepare An Interview
 
@@ -68,7 +54,7 @@ in-app manual. Interview and report languages remain independent.
 Choose **AI candidate (spectator)** to listen while an AI answers from your
 resume. A resume of at least 100 characters is required.
 
-- **Text plus TTS:** recommended; OpenRouter writes the answer and Gemini TTS
+- **Text plus TTS:** recommended; the selected model writes the answer and Gemini TTS
   speaks it through the local broker.
 - **Dual Gemini Live:** experimental; two Gemini sessions exchange audio and
   therefore the interviewer must also be a Gemini Live model.

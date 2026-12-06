@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addVoiceUsage, emptyVoiceUsage, voiceCostUsd } from './cost'
+import { addVoiceUsage, emptyVoiceUsage, textCostUsd, voiceCostUsd } from './cost'
 
 describe('voice costs', () => {
   it('uses structured text and audio token usage', () => {
@@ -25,4 +25,11 @@ describe('voice costs', () => {
     })
     expect(usage.estimated).toBe(true)
   })
+})
+
+it('uses reported routing cost and never interprets a variable price as a credit', () => {
+  const ref = { provider: 'openrouter' as const, model: 'openrouter/auto' }
+  const usage = { inputTokens: 1000, outputTokens: 500 }
+  expect(textCostUsd(ref, usage)).toBeGreaterThan(0)
+  expect(textCostUsd(ref, { ...usage, costUsd: 0.009 })).toBe(0.009)
 })

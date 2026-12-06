@@ -11,38 +11,32 @@ the interview and compare its answers with your own practice sessions.
 > authenticated backend, abuse controls, spend limits, and ephemeral voice
 > credentials.
 
-## Voice Models
+## Getting started with providers
 
-| Preset | Model | Best for | Transport |
-| --- | --- | --- | --- |
-| Default | `gemini-3.8-live` | Low-latency interviews with built-in reasoning | Gemini Live WebSocket |
-| Premium | `gpt-realtime-2.1` | Reasoning, noise, silence, and interruption handling | WebRTC |
-| Economy | `gpt-realtime-2.1-mini` | Lower-cost OpenAI voice with 128k context | WebRTC |
-| Voice quality | `gpt-realtime-1.5` | Natural delivery without configurable reasoning | WebRTC |
+In **Settings → API keys**, save one OpenAI project key for standard interviews.
+Existing browser choices are preserved. In **Settings → Models**, use the direct
+OpenAI button to apply the new defaults to all roles and select text plus TTS
+for spectator mode. This leaves prompts, language and keys intact.
 
-The app supports all 30 Gemini Live voices and the current OpenAI Realtime voice
-set. `Kore` and `marin` are the provider defaults. The deprecated
-`gpt-realtime` preference is migrated automatically to `gpt-realtime-2.1`.
+| Role | Default |
+| --- | --- |
+| Research, planning, report | GPT-6.2 Sol |
+| Live interviewer | GPT Realtime 2.1 over WebRTC |
+| Spectator candidate | GPT-6.1 Terra plus Gemini TTS (requires Gemini) |
 
-## Text Models
+Direct GPT requests use the server key, with storage disabled for text completions.
+OpenRouter is optional and billed separately. There is no automatic provider switch.
+Both routes offer GPT-6.2 Sol and Astra, GPT-6.1 Terra and GPT-6 Luna.
+OpenRouter also offers Gemini 4 Neon, Hydrogen, Carbon and Argon.
+Gemini 4 Live uses fast mode and the shared voice selection. Gemini 3.8 Live,
+Realtime 2.1 mini and Realtime 1.5 remain available. GPT-Live requires a
+different protocol and is outside the Realtime adapter.
 
-Text agents run through OpenRouter. The catalog includes moving `Latest`
-aliases plus fixed releases so users can choose automatic upgrades or stable
-model IDs:
-
-| Family | Available choices | Typical use |
-| --- | --- | --- |
-| Claude Sonnet | Sonnet Latest, Sonnet 5, Sonnet 4.6 | Planning and low-latency AI candidate turns |
-| Claude Opus | Opus Latest, Opus 5, Opus 4.8 | Demanding analysis and high-quality candidate answers |
-| OpenAI GPT | GPT-6.1 Sol, GPT-5.6 Sol, Terra, Luna, GPT-5.5 | Flagship, balanced, and economy text workloads |
-| Other | Gemini, Claude Fable, DeepSeek, OpenRouter Auto | Existing defaults and cost-sensitive alternatives |
-
-Prices shown in Settings are the current per-million-token OpenRouter rates.
-Long prompts may be subject to provider-specific pricing tiers.
-
-Catalog and prices were verified on November 7, 2026. They are estimates,
-not a live billing feed. Gemini 3.8 TTS estimates include the announced
-January 1, 2027 price change. Retired voice preferences migrate automatically.
+Prices are estimates from the [OpenRouter catalog](https://openrouter.ai/api/v1/models),
+[OpenAI](https://developers.openai.com/api/docs/models) and
+[Google](https://ai.google.dev/gemini-api/docs/pricing), reviewed December 6, 2026.
+OpenRouter reported cost takes precedence when present. Auto otherwise uses a
+rough estimate. Long context, caching and provider tiers can change billing.
 
 Gemini uses microphone gating during speaker playback to prevent echo-driven
 interruptions. Wait for the interviewer to finish before answering. Pausing
@@ -58,14 +52,13 @@ npm run dev
 ```
 
 `npm run dev` starts Vite and a loopback-only broker on `127.0.0.1`. Vite proxies
-`/api` to the broker. Open **Settings -> API keys** to configure OpenRouter for
-text agents and OpenAI and/or Gemini for voice. The voice fields save directly
+`/api` to the broker. Open **Settings -> API keys** to configure OpenAI,
+Gemini or OpenRouter. The voice fields save directly
 to `.env.local`; editing that file manually remains an optional alternative.
 
 Voice keys exist briefly in the password fields while entered, but are never
 stored in `localStorage`, included in the Vite bundle, or returned by the
-broker. The broker saves `.env.local` with owner-only permissions and uses the
-long-lived keys only to issue browser-safe credentials:
+broker. The broker saves `.env.local` with owner-only permissions and proxies direct text and TTS. For live voice it issues temporary credentials:
 
 - OpenAI voice receives a short-lived Realtime client secret and connects with
   WebRTC using the GA interface.
@@ -94,7 +87,7 @@ interview.
 ## Spectator Mode
 
 Select **AI candidate (spectator)** in setup to let an AI answer from your
-resume while you listen. The recommended engine uses an OpenRouter text model
+resume while you listen. The recommended engine uses a selected text model
 plus Gemini TTS. The experimental dual-live engine connects two Gemini Live
 sessions and therefore requires a Gemini interviewer.
 
@@ -116,7 +109,7 @@ server/             Loopback voice credential broker
 src/agents/         Researcher, Planner, Analyst, and AI Candidate orchestration
 src/components/     Setup, live/spectator interview, settings, manual, and report UI
 src/config/         Model catalog, capabilities, voices, and prompts
-src/providers/      Browser BYOK OpenRouter text calls
+src/providers/      Direct OpenAI broker and browser OpenRouter text calls
 src/services/       Token-based cost calculation
 src/voice/          Gemini Live, OpenAI WebRTC, TTS, and spectator adapters
 ```
@@ -130,7 +123,7 @@ npm run build
 npm audit --omit=dev
 ```
 
-Provider credential canaries for all four voice models are opt-in and require
+Provider credential canaries for all five voice models are opt-in and require
 local keys:
 
 ```bash

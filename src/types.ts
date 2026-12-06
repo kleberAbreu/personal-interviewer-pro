@@ -122,6 +122,7 @@ export interface ReportData {
 }
 
 export interface TokenUsage {
+  costUsd?: number
   inputTokens: number
   outputTokens: number
 }

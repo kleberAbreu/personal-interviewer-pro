@@ -5,32 +5,32 @@ import {
 } from './models'
 
 describe('voice model catalog', () => {
-  it('uses Gemini 3.1 Live as the default and excludes deprecated GPT Realtime', () => {
-    expect(DEFAULT_MODELS.interviewer.model).toBe('gemini-3.8-live')
+  it('uses OpenAI Realtime as the default and excludes deprecated GPT Realtime', () => {
+    expect(DEFAULT_MODELS.interviewer.model).toBe('gpt-realtime-2.1')
     expect(CATALOG.some((model) => model.id === 'gpt-realtime')).toBe(false)
-    expect(CATALOG.filter((model) => model.voice)).toHaveLength(4)
+    expect(CATALOG.filter((model) => model.voice)).toHaveLength(5)
   })
 
   it('exposes all Gemini voices and model-specific defaults', () => {
-    const ref = DEFAULT_MODELS.interviewer
+    const ref = { provider: 'gemini' as const, model: 'gemini-4-live' }
     expect(voicesForModel(ref)).toHaveLength(30)
     expect(compatibleVoice(ref, 'not-a-voice')).toBe('Kore')
     expect(compatibleVoice({ provider: 'openai', model: 'gpt-realtime-2.1' }, 'Kore')).toBe('marin')
   })
 
   it('gates reasoning and affective dialog by model capability', () => {
-    expect(supportsVoiceReasoning(DEFAULT_MODELS.interviewer)).toBe(false)
+    expect(supportsVoiceReasoning(DEFAULT_MODELS.interviewer)).toBe(true)
     expect(supportsAffectiveDialog(DEFAULT_MODELS.interviewer)).toBe(false)
     const expressive = { provider: 'gemini' as const, model: 'gemini-3.8-live' }
     expect(supportsVoiceReasoning(expressive)).toBe(false)
     expect(supportsAffectiveDialog(expressive)).toBe(false)
-    expect(modelInfo(expressive)?.preset).toBe('default')
+    expect(modelInfo(expressive)?.preset).toBeUndefined()
   })
 
   it('includes the latest OpenAI and Anthropic text families through OpenRouter', () => {
     const expected = [
       ['openai/gpt-6.1-sol', 2, 10, 1_050_000],
-      ['openai/gpt-5.6-sol', 4, 20, 1_050_000],
+      ['openai/gpt-5.6-sol', 5, 30, 1_050_000],
       ['openai/gpt-5.6-terra', 2, 12, 1_050_000],
       ['openai/gpt-5.6-luna', 0.2, 1.2, 1_050_000],
       ['~anthropic/claude-opus-latest', 4, 20, 1_000_000],
@@ -54,4 +54,15 @@ describe('voice model catalog', () => {
       model: 'anthropic/claude-opus-5',
     })
   })
+})
+
+it('keeps direct defaults available and separates voice from text', () => {
+  for (const [role, ref] of Object.entries(DEFAULT_MODELS)) {
+    expect(ref.provider).toBe('openai')
+    expect(modelInfo(ref)).toBeDefined()
+    expect(Boolean(modelInfo(ref)?.voice)).toBe(role === 'interviewer')
+  }
+  for (const model of ['google/gemini-4-neon', 'google/gemini-4-hydrogen', 'openai/gpt-6.2-sol', 'openai/gpt-6.2-astra']) {
+    expect(modelInfo({ provider: 'openrouter', model })?.inputPerM).toBeGreaterThan(0)
+  }
 })
