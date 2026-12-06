@@ -17,26 +17,8 @@ interface Props {
   onRestart: () => void
 }
 
-function ScoreRing({ score, outOf }: { score: number | null; outOf: string }) {
-  const pct = score == null ? 0 : (score / 5) * 100
-  const r = 54
-  const c = 2 * Math.PI * r
-  const color = score == null ? '#475569' : score >= 4 ? '#34d399' : score >= 3 ? '#fbbf24' : '#f87171'
-  return (
-    <div className="relative w-36 h-36">
-      <svg viewBox="0 0 128 128" className="w-full h-full -rotate-90">
-        <circle cx="64" cy="64" r={r} fill="none" stroke="#1e293b" strokeWidth="10" />
-        <circle
-          cx="64" cy="64" r={r} fill="none" stroke={color} strokeWidth="10" strokeLinecap="round"
-          strokeDasharray={c} strokeDashoffset={c - (c * pct) / 100}
-        />
-      </svg>
-      <div className="absolute inset-0 flex flex-col items-center justify-center">
-        <span className="text-4xl font-bold" style={{ color }}>{score?.toFixed(1) ?? '—'}</span>
-        <span className="text-xs text-slate-500">{outOf}</span>
-      </div>
-    </div>
-  )
+function ScoreSummary({ score, outOf }: { score: number | null; outOf: string }) {
+  return <div className="score-summary"><strong>{score?.toFixed(1) ?? '—'}</strong> {outOf}</div>
 }
 
 function ScoreBar({ score }: { score: number | null }) {
@@ -55,13 +37,14 @@ export default function ReportView({ data, transcript, totalCostUsd, candidateLa
   const [showTranscript, setShowTranscript] = useState(false)
   const [openQuestion, setOpenQuestion] = useState<number | null>(null)
   const es = data.executive_summary
+  const details = data.competency_breakdown.filter(c => c.what_went_well.length || c.what_to_improve.length)
   const insufficient = data.meta.evidence_status === 'insufficient'
 
   return (
-    <div className="max-w-4xl mx-auto space-y-6 pb-16">
+    <div className="workspace report space-y-6 pb-16">
       <div className="flex flex-wrap items-center justify-between gap-3 no-print">
         <h2 className="text-2xl font-bold">{t.title}</h2>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button variant="secondary" onClick={() => window.print()}>
             <span className="flex items-center gap-2"><Printer className="w-4 h-4" /> {t.print}</span>
           </Button>
@@ -72,24 +55,39 @@ export default function ReportView({ data, transcript, totalCostUsd, candidateLa
       </div>
 
       {/* Resumo executivo */}
-      <Card className="p-6">
-        <div className="flex flex-col md:flex-row gap-6 items-center">
-          <ScoreRing score={es.overall_weighted_score_1_to_5} outOf={t.outOf} />
-          <div className="flex-1 space-y-3 text-center md:text-left">
-            <div className="flex flex-wrap gap-2 justify-center md:justify-start">
-              <Badge tone="indigo">{data.meta.role_title}</Badge>
-              <Badge tone="slate">{t.seniority} {data.meta.seniority_expected.level}</Badge>
-              <Badge tone={data.meta.evidence_status === 'sufficient' ? 'green' : data.meta.evidence_status === 'partial' ? 'amber' : 'red'}>
-                {t.evidence} {evidenceLabels[uiLanguage][data.meta.evidence_status]}
-              </Badge>
+      <div className="report-grid">
+        <Card className="p-6">
+          <div className="space-y-4">
+            <ScoreSummary score={es.overall_weighted_score_1_to_5} outOf={t.outOf} />
+            <div className="flex-1 space-y-3 text-center md:text-left">
+              <div className="flex flex-wrap gap-2 justify-center md:justify-start">
+                <Badge tone="indigo">{data.meta.role_title}</Badge>
+                <Badge tone="slate">{t.seniority} {data.meta.seniority_expected.level}</Badge>
+                <Badge tone={data.meta.evidence_status === 'sufficient' ? 'green' : data.meta.evidence_status === 'partial' ? 'amber' : 'red'}>
+                  {t.evidence} {evidenceLabels[uiLanguage][data.meta.evidence_status]}
+                </Badge>
+              </div>
+              <p className="text-slate-300 leading-relaxed">{es.summary_text}</p>
+              <p className="text-xs text-slate-500">
+                {t.totalCost} {formatBrl(totalCostUsd, usdToBrl)} {t.estimated}
+              </p>
             </div>
-            <p className="text-slate-300 leading-relaxed">{es.summary_text}</p>
-            <p className="text-xs text-slate-500">
-              {t.totalCost} {formatBrl(totalCostUsd, usdToBrl)} {t.estimated}
-            </p>
           </div>
-        </div>
-      </Card>
+        </Card>
+        {!!data.competency_breakdown.length && (
+          <aside className="score-list print-card">
+            <SectionTitle>{t.competencies}</SectionTitle>
+            {data.competency_breakdown.map((c, i) => (
+              <div key={i} className="mt-4">
+                <div className="flex justify-between gap-2 mb-2 text-sm">
+                  {c.competency}<strong>{c.score_1_to_5?.toFixed(1) ?? '—'} / 5</strong>
+                </div>
+                <ScoreBar score={c.score_1_to_5} />
+              </div>
+            ))}
+          </aside>
+        )}
+      </div>
 
       {insufficient && (
         <Card className="p-5 border-amber-500/40 bg-amber-950/20">
@@ -151,17 +149,17 @@ export default function ReportView({ data, transcript, totalCostUsd, candidateLa
       )}
 
       {/* Competências */}
-      {data.competency_breakdown.length > 0 && (
+      {details.length > 0 && (
         <Card className="p-5">
-          <SectionTitle icon={<BookOpenCheck className="w-4 h-4 text-indigo-400" />}>{t.competencies}</SectionTitle>
+          <SectionTitle icon={<BookOpenCheck className="w-4 h-4 text-indigo-400" />}>{t.competencyDetails}</SectionTitle>
           <div className="space-y-5">
-            {data.competency_breakdown.map((c, i) => (
+            {details.map((c, i) => (
               <div key={i}>
                 <div className="flex items-center justify-between mb-1.5">
                   <span className="text-sm font-semibold text-slate-200">{c.competency}</span>
                   <span className="text-sm font-mono text-slate-400">{c.score_1_to_5?.toFixed(1) ?? '—'}</span>
                 </div>
-                <ScoreBar score={c.score_1_to_5} />
+
                 <div className="grid md:grid-cols-2 gap-3 mt-2 text-xs">
                   <ul className="space-y-1 text-emerald-300/80">
                     {c.what_went_well.map((w, j) => <li key={j}>✓ {w}</li>)}
@@ -184,7 +182,7 @@ export default function ReportView({ data, transcript, totalCostUsd, candidateLa
             {data.question_level_feedback.map((q, i) => (
               <div key={i} className="py-3">
                 <button
-                  className="w-full flex items-center justify-between text-left text-sm font-medium text-slate-200 hover:text-white"
+                  className="w-full flex items-center justify-between text-left text-sm font-medium text-slate-200 hover:text-indigo-400"
                   onClick={() => setOpenQuestion(openQuestion === i ? null : i)}
                 >
                   {q.question_summary}

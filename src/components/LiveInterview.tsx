@@ -1,3 +1,5 @@
+import { modelInfo } from '../config/models'
+import { StudioOrb } from './StudioOrb'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AlertCircle, Clock, DollarSign, Mic, MicOff, NotebookPen, Pause, PhoneOff, Play, RefreshCw } from 'lucide-react'
 import { buildInterviewerPrompt } from '../config/prompts'
@@ -29,13 +31,11 @@ export default function LiveInterview({ config, brief, plan, previousCostUsd, on
   const [level, setLevel] = useState(0)
   const [timeLeft, setTimeLeft] = useState(config.duration * 60)
   const [voiceCost, setVoiceCost] = useState(0)
-  const [transcript, setTranscript] = useState<TranscriptEntry[]>([])
 
   const sessionRef = useRef<VoiceSession | null>(null)
   const transcriptRef = useRef<TranscriptEntry[]>([])
   const voiceUsageRef = useRef(emptyVoiceUsage())
   const finishedRef = useRef(false)
-  const logRef = useRef<HTMLDivElement>(null)
 
   const interviewerRef = settings.models.interviewer
 
@@ -45,7 +45,7 @@ export default function LiveInterview({ config, brief, plan, previousCostUsd, on
     sessionRef.current?.stop()
     sessionRef.current = null
     const cost = voiceCostUsd(interviewerRef, voiceUsageRef.current)
-    onFinish(transcriptRef.current, cost)
+    onFinish([...transcriptRef.current], cost)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [onFinish])
 
@@ -82,8 +82,7 @@ export default function LiveInterview({ config, brief, plan, previousCostUsd, on
         onAudioLevel: setLevel,
         onTranscript: (role, text) => {
           const entry: TranscriptEntry = { role, text, at: Date.now() }
-          transcriptRef.current = [...transcriptRef.current, entry]
-          setTranscript(transcriptRef.current)
+          transcriptRef.current.push(entry)
         },
         onUsage: (delta) => {
           voiceUsageRef.current = addVoiceUsage(voiceUsageRef.current, delta)
@@ -132,10 +131,6 @@ export default function LiveInterview({ config, brief, plan, previousCostUsd, on
     return () => clearInterval(id)
   }, [connected, paused, timeLeft])
 
-  useEffect(() => {
-    logRef.current?.scrollTo({ top: logRef.current.scrollHeight, behavior: 'smooth' })
-  }, [transcript])
-
   const toggleMute = () => {
     const next = !muted
     setMuted(next)
@@ -160,7 +155,7 @@ export default function LiveInterview({ config, brief, plan, previousCostUsd, on
   const totalBrl = formatBrl(previousCostUsd + voiceCost, settings.usdToBrl)
 
   return (
-    <div className="max-w-3xl mx-auto flex flex-col items-center gap-8 py-8 relative">
+    <div className="studio-stage max-w-3xl mx-auto flex flex-col items-center gap-5">
       <div className="w-full flex items-center justify-between">
         <div
           className={`flex items-center gap-2 px-4 py-2 rounded-full font-mono text-lg font-bold border ${
@@ -180,39 +175,16 @@ export default function LiveInterview({ config, brief, plan, previousCostUsd, on
         </div>
       </div>
 
-      {/* Orbe do entrevistador */}
-      <div className="relative my-4">
-        {connected && !paused && <div className="absolute inset-0 rounded-full bg-indigo-500/30 animate-pulse-ring" />}
-        <div
-          className={`w-44 h-44 rounded-full flex items-center justify-center transition-transform duration-100 ${
-            paused
-              ? 'bg-gradient-to-br from-amber-500 to-amber-700 shadow-2xl shadow-amber-900/50'
-              : connected
-                ? 'bg-gradient-to-br from-indigo-500 to-violet-700 shadow-2xl shadow-indigo-900/60'
-                : 'bg-slate-800'
-          }`}
-          style={{ transform: `scale(${1 + (paused ? 0 : Math.min(level * 2.5, 0.35))})` }}
-        >
-          {paused ? <Pause className="w-14 h-14 text-white/90" /> : <Mic className="w-14 h-14 text-white/90" />}
-        </div>
-        {connected && (
-          <span className="absolute top-1 right-1 flex h-4 w-4">
-            {!paused && <span className="animate-ping absolute h-full w-full rounded-full bg-emerald-400 opacity-70" />}
-            <span className={`relative rounded-full h-4 w-4 ${paused ? 'bg-amber-400' : 'bg-emerald-500'}`} />
-          </span>
-        )}
-      </div>
+      <StudioOrb paused={paused} level={level} label={config.voiceName + " · " + (modelInfo(interviewerRef)?.label ?? interviewerRef.model)} />
 
       <div className="text-center">
-        <h2 className="text-2xl font-bold">
+        <h2 role="status" className="text-2xl font-bold">
           {!connected ? t.connecting : paused ? t.paused : t.running}
         </h2>
         <p className="text-slate-400 mt-1 text-sm max-w-md">
           {paused
             ? t.pausedBody
-            : config.interviewLanguage === 'en-US'
-              ? t.listeningEn
-              : t.listeningPt}
+            : muted ? t.unmute : t.listenHint}
           {!paused && overtime && t.overtime}
         </p>
       </div>
@@ -234,6 +206,8 @@ export default function LiveInterview({ config, brief, plan, previousCostUsd, on
           <button
             onClick={toggleMute}
             disabled={paused}
+            aria-pressed={muted}
+            aria-label={muted ? t.unmute : t.mute}
             title={muted ? t.unmute : t.mute}
             className={`p-4 rounded-full border transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
               muted ? 'bg-red-500/20 border-red-500/50 text-red-300' : 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700'
@@ -244,7 +218,7 @@ export default function LiveInterview({ config, brief, plan, previousCostUsd, on
           <Button
             onClick={togglePause}
             disabled={!connected}
-            variant={paused ? 'primary' : 'secondary'}
+            variant="primary"
             className="rounded-full px-6"
           >
             <span className="flex items-center gap-2">
@@ -272,31 +246,6 @@ export default function LiveInterview({ config, brief, plan, previousCostUsd, on
           />
         </Card>
       )}
-
-      <Card className="w-full p-0 overflow-hidden">
-        <div className="px-4 py-2.5 border-b border-slate-800 text-xs font-semibold uppercase tracking-wider text-slate-500">
-          {t.transcript}
-        </div>
-        <div ref={logRef} className="h-56 overflow-y-auto p-4 space-y-3 text-sm">
-          {transcript.length === 0 && <p className="text-slate-600 italic">{t.waitingAudio}</p>}
-          {transcript.map((t, i) => (
-            <div key={i} className={`flex ${t.role === 'candidate' ? 'justify-end' : 'justify-start'}`}>
-              <div
-                className={`max-w-[85%] px-3.5 py-2 rounded-2xl ${
-                  t.role === 'candidate'
-                    ? 'bg-emerald-600/20 text-emerald-100 rounded-br-sm'
-                    : 'bg-slate-800 text-slate-200 rounded-bl-sm'
-                }`}
-              >
-                <span className="block text-[10px] uppercase tracking-wider opacity-60 mb-0.5">
-                  {t.role === 'candidate' ? liveCopy[settings.uiLanguage].you : liveCopy[settings.uiLanguage].interviewer}
-                </span>
-                {t.text}
-              </div>
-            </div>
-          ))}
-        </div>
-      </Card>
     </div>
   )
 }

@@ -64,8 +64,9 @@ reference before you run your own practice interview.
 
 ## 6. During The Interview
 
-The app shows microphone level, remaining time, live transcript, and estimated
-cost. You can mute, pause, resume, interrupt the interviewer, or end manually.
+Questions are audio-only in both modes, including during pauses. Ask for a repeat
+or clarification if needed. The transcript is available after the interview.
+The studio shows time and estimated cost. You can mute, pause, resume, interrupt the interviewer, or end manually.
 The interviewer can also call `end_interview` after its final goodbye.
 
 OpenAI uses browser-native WebRTC audio and a data channel for events. Gemini

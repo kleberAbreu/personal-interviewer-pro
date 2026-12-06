@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Bot, BrainCircuit, Briefcase, FileText, Flame, Globe2, Mic2, Rocket, SlidersHorizontal, Timer, UserRound, Waves } from 'lucide-react'
-import { compatibleVoice, supportsAffectiveDialog, supportsVoiceReasoning, voicesForModel } from '../config/models'
+import { modelInfo, compatibleVoice, supportsAffectiveDialog, supportsVoiceReasoning, voicesForModel } from '../config/models'
 import { areaLabels, interviewTypeLabels, setupCopy } from '../i18n'
 import { useSettings } from '../store'
 import type { Area, CandidateMode, InterviewConfig, InterviewType, Language, VoiceExpressiveness, VoiceReasoningMode, Weights } from '../types'
@@ -27,7 +27,7 @@ export default function SetupForm({ onStart }: { onStart: (config: InterviewConf
   const voices = voicesForModel(interviewerRef)
   const reasoningAvailable = supportsVoiceReasoning(interviewerRef)
   const expressiveAvailable = supportsAffectiveDialog(interviewerRef)
-  const draft = loadDraft()
+  const [draft] = useState(loadDraft)
 
   const [area, setArea] = useState<Area>(draft.area ?? 'Software')
   const [customArea, setCustomArea] = useState(draft.customArea ?? '')
@@ -66,237 +66,251 @@ export default function SetupForm({ onStart }: { onStart: (config: InterviewConf
   const canStart = hasJobDescription && hasCandidateResume
 
   return (
-    <div className="max-w-4xl mx-auto space-y-6">
-      <div className="text-center py-6">
-        <h2 className="text-3xl md:text-4xl font-bold bg-gradient-to-r from-indigo-300 via-white to-emerald-300 bg-clip-text text-transparent">
-          {t.heroTitle}
-        </h2>
-        <p className="text-slate-400 mt-3 max-w-xl mx-auto">
-          {t.heroBody}
-        </p>
+    <div className="workspace">
+      <div className="page-heading">
+        <p className="eyebrow">{uiLanguage === 'pt-BR' ? 'Novo treino' : 'New practice session'}</p>
+        <h2>{uiLanguage === 'pt-BR' ? 'Prepare sua entrevista' : 'Prepare your interview'}</h2>
+        <p>{uiLanguage === 'pt-BR'
+          ? 'As perguntas serão feitas por voz. Você poderá consultar a transcrição no relatório.'
+          : 'Questions are spoken. You can review the transcript in your report.'}</p>
       </div>
+      <div className="setup-grid">
+        <section className="space-y-5">
+          <Card className="p-6 space-y-6">
+            <SectionTitle icon={<Briefcase className="w-4 h-4" />}>{t.jobContext}</SectionTitle>
+            <div className="grid md:grid-cols-2 gap-4">
+              <Field label={t.area}>
+                <Select
+                  value={area}
+                  options={AREAS.map((item) => ({ value: item, label: areaLabels[uiLanguage][item] }))}
+                  onChange={(next) => setArea(next as Area)}
+                  ariaLabel={t.area}
+                />
+              </Field>
+              <Field label={t.interviewType}>
+                <Select
+                  value={interviewType}
+                  options={TYPES.map((item) => ({ value: item, label: interviewTypeLabels[uiLanguage][item] }))}
+                  onChange={(next) => setInterviewType(next as InterviewType)}
+                  ariaLabel={t.interviewType}
+                />
+              </Field>
+            </div>
+            {area === 'Outra' && (
+              <Field label={t.customArea}>
+                <input className={inputCls} value={customArea} onChange={(e) => setCustomArea(e.target.value)} placeholder={t.customAreaPlaceholder} />
+              </Field>
+            )}
+            <Field label={t.jd} hint={t.jdHint}>
+              <textarea
+                className={`${inputCls} h-36 resize-y`}
+                value={jobDescription}
+                onChange={(e) => setJobDescription(e.target.value)}
+                placeholder={t.jdPlaceholder}
+              />
+            </Field>
+            <Field label={t.cv} hint={t.cvHint}>
+              <textarea
+                className={`${inputCls} h-28 resize-y`}
+                value={cvText}
+                onChange={(e) => setCvText(e.target.value)}
+                placeholder={t.cvPlaceholder}
+              />
+            </Field>
+          </Card>
 
-      <Card className="p-6 space-y-6">
-        <SectionTitle icon={<Briefcase className="w-4 h-4" />}>{t.jobContext}</SectionTitle>
-        <div className="grid md:grid-cols-2 gap-4">
-          <Field label={t.area}>
-            <Select
-              value={area}
-              options={AREAS.map((item) => ({ value: item, label: areaLabels[uiLanguage][item] }))}
-              onChange={(next) => setArea(next as Area)}
-              ariaLabel={t.area}
-            />
-          </Field>
-          <Field label={t.interviewType}>
-            <Select
-              value={interviewType}
-              options={TYPES.map((item) => ({ value: item, label: interviewTypeLabels[uiLanguage][item] }))}
-              onChange={(next) => setInterviewType(next as InterviewType)}
-              ariaLabel={t.interviewType}
-            />
-          </Field>
-        </div>
-        {area === 'Outra' && (
-          <Field label={t.customArea}>
-            <input className={inputCls} value={customArea} onChange={(e) => setCustomArea(e.target.value)} placeholder={t.customAreaPlaceholder} />
-          </Field>
-        )}
-        <Field label={t.jd} hint={t.jdHint}>
-          <textarea
-            className={`${inputCls} h-36 resize-y`}
-            value={jobDescription}
-            onChange={(e) => setJobDescription(e.target.value)}
-            placeholder={t.jdPlaceholder}
-          />
-        </Field>
-        <Field label={t.cv} hint={t.cvHint}>
-          <textarea
-            className={`${inputCls} h-28 resize-y`}
-            value={cvText}
-            onChange={(e) => setCvText(e.target.value)}
-            placeholder={t.cvPlaceholder}
-          />
-        </Field>
-      </Card>
+          <Card className="p-6 space-y-4">
+            <SectionTitle icon={<SlidersHorizontal className="w-4 h-4" />}>{t.weights}</SectionTitle>
+            <div className="grid md:grid-cols-2 gap-x-8 gap-y-4">
+              {(Object.keys(weights) as Array<keyof Weights>).map((k) => (
+                <div key={k}>
+                  <div className="flex justify-between text-sm mb-1">
+                    <span className="text-slate-300">{t.weightLabels[k]}</span>
+                    <span className="text-indigo-400 font-mono">{weights[k]}%</span>
+                  </div>
+                  <input
+                    type="range" min={0} max={50} step={5}
+                    value={weights[k]}
+                    onChange={(e) => setWeights({ ...weights, [k]: Number(e.target.value) })}
+                    className="w-full accent-indigo-500"
+                  />
+                </div>
+              ))}
+            </div>
+          </Card>
 
-      <Card className="p-6 space-y-4">
-        <SectionTitle icon={<Bot className="w-4 h-4" />}>{t.candidate.title}</SectionTitle>
-        <div className="grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            onClick={() => setCandidateMode('human')}
-            className={`flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-sm font-semibold border transition-all ${
-              candidateMode === 'human'
-                ? 'bg-indigo-600 border-indigo-500 text-white'
-                : 'bg-slate-950/60 border-slate-700 text-slate-400 hover:border-slate-500'
-            }`}
-          >
-            <UserRound className="w-4 h-4" /> {t.candidate.human}
-          </button>
-          <button
-            type="button"
-            onClick={() => setCandidateMode('ai')}
-            className={`flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-sm font-semibold border transition-all ${
-              candidateMode === 'ai'
-                ? 'bg-emerald-600 border-emerald-500 text-white'
-                : 'bg-slate-950/60 border-slate-700 text-slate-400 hover:border-slate-500'
-            }`}
-          >
-            <Bot className="w-4 h-4" /> {t.candidate.ai}
-          </button>
-        </div>
-        {candidateMode === 'ai' && (
-          <p className="text-xs text-emerald-300/90 bg-emerald-500/10 border border-emerald-500/20 rounded-xl px-3 py-2">
-            {t.candidate.hint}
-          </p>
-        )}
-      </Card>
-
-      <Card className="p-6 space-y-6">
-        <SectionTitle icon={<Globe2 className="w-4 h-4" />}>{t.languageVoice}</SectionTitle>
-        <div className="grid md:grid-cols-2 gap-4">
-          <Field label={t.interviewLanguage} hint={t.interviewLanguageHint}>
+        </section>
+        <section className="space-y-5">
+          <div className="session-summary">
+            <span>{uiLanguage === 'pt-BR' ? 'Sua sessão' : 'Your session'}</span>
+            <strong>{duration} min · {interviewLanguage === 'pt-BR' ? t.portuguese : t.english}</strong>
+            <p>{selectedVoiceName} · {modelInfo(interviewerRef)?.label}</p>
+          </div>
+          <Card className="p-6 space-y-4">
+            <SectionTitle icon={<Bot className="w-4 h-4" />}>{t.candidate.title}</SectionTitle>
             <div className="grid grid-cols-2 gap-2">
-              {(['pt-BR', 'en-US'] as Language[]).map((lang) => (
+              <button
+                type="button"
+                aria-pressed={candidateMode === 'human'}
+                onClick={() => setCandidateMode('human')}
+                className={`flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-sm font-semibold border transition-all ${
+                  candidateMode === 'human'
+                    ? 'bg-indigo-600 border-indigo-500 text-white'
+                    : 'bg-slate-950/60 border-slate-700 text-slate-400 hover:border-slate-500'
+                }`}
+              >
+                <UserRound className="w-4 h-4" /> {t.candidate.human}
+              </button>
+              <button
+                type="button"
+                aria-pressed={candidateMode === 'ai'}
+                onClick={() => setCandidateMode('ai')}
+                className={`flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-sm font-semibold border transition-all ${
+                  candidateMode === 'ai'
+                    ? 'bg-emerald-600 border-emerald-500 text-white'
+                    : 'bg-slate-950/60 border-slate-700 text-slate-400 hover:border-slate-500'
+                }`}
+              >
+                <Bot className="w-4 h-4" /> {t.candidate.ai}
+              </button>
+            </div>
+            {candidateMode === 'ai' && (
+              <p className="text-xs text-emerald-300/90 bg-emerald-500/10 border border-emerald-500/20 rounded-xl px-3 py-2">
+                {t.candidate.hint}
+              </p>
+            )}
+          </Card>
+
+          <Card className="p-6 space-y-6">
+            <SectionTitle icon={<Globe2 className="w-4 h-4" />}>{t.languageVoice}</SectionTitle>
+            <div className="grid gap-4">
+              <Field label={t.interviewLanguage} hint={t.interviewLanguageHint}>
+                <div className="grid grid-cols-2 gap-2">
+                  {(['pt-BR', 'en-US'] as Language[]).map((lang) => (
+                    <button
+                      key={lang}
+                      type="button"
+                      onClick={() => setInterviewLanguage(lang)}
+                      className={`px-3 py-2.5 rounded-xl text-sm font-semibold border transition-all ${
+                        interviewLanguage === lang
+                          ? 'bg-indigo-600 border-indigo-500 text-white'
+                          : 'bg-slate-950/60 border-slate-700 text-slate-400 hover:border-slate-500'
+                      }`}
+                    >
+                      {lang === 'pt-BR' ? `🇧🇷 ${t.portuguese}` : `🇺🇸 ${t.english}`}
+                    </button>
+                  ))}
+                </div>
+              </Field>
+              <Field label={t.feedbackLanguage} hint={t.feedbackLanguageHint}>
+                <Select
+                  value={feedbackLanguage}
+                  options={[
+                    { value: 'pt-BR', label: t.reportPt },
+                    { value: 'en-US', label: t.reportEn },
+                  ]}
+                  onChange={(next) => setFeedbackLanguage(next as Language)}
+                  ariaLabel={t.feedbackLanguage}
+                />
+              </Field>
+            </div>
+            <div className="grid sm:grid-cols-2 gap-4">
+              <Field label={t.voice}>
+                <Select
+                  value={selectedVoiceName}
+                  options={voices.map((voice) => ({ value: voice, label: voice }))}
+                  onChange={setVoiceName}
+                  ariaLabel={t.voice}
+                  leadingIcon={<Mic2 className="w-4 h-4" />}
+                />
+              </Field>
+              <Field label={t.duration}>
+                <Select
+                  value={String(duration)}
+                  options={[15, 30, 45].map((minutes) => ({
+                    value: String(minutes),
+                    label: `${minutes} ${t.minutes}`,
+                  }))}
+                  onChange={(next) => setDuration(Number(next) as 15 | 30 | 45)}
+                  ariaLabel={t.duration}
+                  leadingIcon={<Timer className="w-4 h-4" />}
+                />
+              </Field>
+              <Field label={t.stressMode} hint={t.stressHint}>
                 <button
-                  key={lang}
                   type="button"
-                  onClick={() => setInterviewLanguage(lang)}
-                  className={`px-3 py-2.5 rounded-xl text-sm font-semibold border transition-all ${
-                    interviewLanguage === lang
-                      ? 'bg-indigo-600 border-indigo-500 text-white'
+                  onClick={() => setStressMode(!stressMode)}
+                  className={`w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-sm font-semibold border transition-all ${
+                    stressMode
+                      ? 'bg-red-600/20 border-red-500/50 text-red-300'
                       : 'bg-slate-950/60 border-slate-700 text-slate-400 hover:border-slate-500'
                   }`}
                 >
-                  {lang === 'pt-BR' ? `🇧🇷 ${t.portuguese}` : `🇺🇸 ${t.english}`}
+                  <Flame className="w-4 h-4" />
+                  {stressMode ? t.enabled : t.disabled}
                 </button>
-              ))}
+              </Field>
             </div>
-          </Field>
-          <Field label={t.feedbackLanguage} hint={t.feedbackLanguageHint}>
-            <Select
-              value={feedbackLanguage}
-              options={[
-                { value: 'pt-BR', label: t.reportPt },
-                { value: 'en-US', label: t.reportEn },
-              ]}
-              onChange={(next) => setFeedbackLanguage(next as Language)}
-              ariaLabel={t.feedbackLanguage}
-            />
-          </Field>
-        </div>
-        <div className="grid md:grid-cols-3 gap-4">
-          <Field label={t.voice}>
-            <Select
-              value={selectedVoiceName}
-              options={voices.map((voice) => ({ value: voice, label: voice }))}
-              onChange={setVoiceName}
-              ariaLabel={t.voice}
-              leadingIcon={<Mic2 className="w-4 h-4" />}
-            />
-          </Field>
-          <Field label={t.duration}>
-            <Select
-              value={String(duration)}
-              options={[15, 30, 45].map((minutes) => ({
-                value: String(minutes),
-                label: `${minutes} ${t.minutes}`,
-              }))}
-              onChange={(next) => setDuration(Number(next) as 15 | 30 | 45)}
-              ariaLabel={t.duration}
-              leadingIcon={<Timer className="w-4 h-4" />}
-            />
-          </Field>
-          <Field label={t.stressMode} hint={t.stressHint}>
-            <button
-              type="button"
-              onClick={() => setStressMode(!stressMode)}
-              className={`w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-sm font-semibold border transition-all ${
-                stressMode
-                  ? 'bg-red-600/20 border-red-500/50 text-red-300'
-                  : 'bg-slate-950/60 border-slate-700 text-slate-400 hover:border-slate-500'
-              }`}
-            >
-              <Flame className="w-4 h-4" />
-              {stressMode ? t.enabled : t.disabled}
-            </button>
-          </Field>
-        </div>
-        <div className="grid md:grid-cols-2 gap-4">
-          <Field label={t.reasoning} hint={reasoningAvailable ? t.reasoningHint : t.reasoningUnavailable}>
-            <div className="grid grid-cols-3 gap-2">
-              {(['fast', 'balanced', 'deep'] as VoiceReasoningMode[]).map((mode) => (
-                <button
-                  key={mode}
-                  type="button"
-                  disabled={!reasoningAvailable}
-                  onClick={() => setVoiceReasoningMode(mode)}
-                  className={`min-w-0 px-2 py-2 rounded-lg text-xs font-semibold border transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
-                    voiceReasoningMode === mode && reasoningAvailable
-                      ? 'bg-indigo-600 border-indigo-500 text-white'
-                      : 'bg-slate-950/60 border-slate-700 text-slate-400'
-                  }`}
-                >
-                  <span className="inline-flex items-center gap-1"><BrainCircuit className="w-3.5 h-3.5" /> {t.reasoningModes[mode]}</span>
-                </button>
-              ))}
-            </div>
-          </Field>
-          <Field label={t.expressiveness} hint={expressiveAvailable ? t.expressivenessHint : t.expressivenessUnavailable}>
-            <div className="grid grid-cols-2 gap-2">
-              {(['standard', 'expressive'] as VoiceExpressiveness[]).map((mode) => (
-                <button
-                  key={mode}
-                  type="button"
-                  disabled={mode === 'expressive' && !expressiveAvailable}
-                  onClick={() => setVoiceExpressiveness(mode)}
-                  className={`px-3 py-2 rounded-lg text-xs font-semibold border transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
-                    selectedExpressiveness === mode
-                      ? 'bg-emerald-600/30 border-emerald-500/60 text-emerald-100'
-                      : 'bg-slate-950/60 border-slate-700 text-slate-400'
-                  }`}
-                >
-                  <span className="inline-flex items-center gap-1.5"><Waves className="w-3.5 h-3.5" /> {t.expressivenessModes[mode]}</span>
-                </button>
-              ))}
-            </div>
-          </Field>
-        </div>
-      </Card>
-
-      <Card className="p-6 space-y-4">
-        <SectionTitle icon={<SlidersHorizontal className="w-4 h-4" />}>{t.weights}</SectionTitle>
-        <div className="grid md:grid-cols-2 gap-x-8 gap-y-4">
-          {(Object.keys(weights) as Array<keyof Weights>).map((k) => (
-            <div key={k}>
-              <div className="flex justify-between text-sm mb-1">
-                <span className="text-slate-300">{t.weightLabels[k]}</span>
-                <span className="text-indigo-400 font-mono">{weights[k]}%</span>
+            <details className="advanced">
+              <summary>{uiLanguage === 'pt-BR' ? 'Ajustes da voz' : 'Voice settings'}</summary>
+              <div className="grid gap-4 mt-4">
+                <Field label={t.reasoning} hint={reasoningAvailable ? t.reasoningHint : t.reasoningUnavailable}>
+                  <div className="grid grid-cols-3 gap-2">
+                    {(['fast', 'balanced', 'deep'] as VoiceReasoningMode[]).map((mode) => (
+                      <button
+                        key={mode}
+                        type="button"
+                        disabled={!reasoningAvailable}
+                        onClick={() => setVoiceReasoningMode(mode)}
+                        className={`min-w-0 px-2 py-2 rounded-lg text-xs font-semibold border transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
+                          voiceReasoningMode === mode && reasoningAvailable
+                            ? 'bg-indigo-600 border-indigo-500 text-white'
+                            : 'bg-slate-950/60 border-slate-700 text-slate-400'
+                        }`}
+                      >
+                        <span className="inline-flex items-center gap-1"><BrainCircuit className="w-3.5 h-3.5" /> {t.reasoningModes[mode]}</span>
+                      </button>
+                    ))}
+                  </div>
+                </Field>
+                <Field label={t.expressiveness} hint={expressiveAvailable ? t.expressivenessHint : t.expressivenessUnavailable}>
+                  <div className="grid grid-cols-2 gap-2">
+                    {(['standard', 'expressive'] as VoiceExpressiveness[]).map((mode) => (
+                      <button
+                        key={mode}
+                        type="button"
+                        disabled={mode === 'expressive' && !expressiveAvailable}
+                        onClick={() => setVoiceExpressiveness(mode)}
+                        className={`px-3 py-2 rounded-lg text-xs font-semibold border transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
+                          selectedExpressiveness === mode
+                            ? 'bg-emerald-600/30 border-emerald-500/60 text-emerald-100'
+                            : 'bg-slate-950/60 border-slate-700 text-slate-400'
+                        }`}
+                      >
+                        <span className="inline-flex items-center gap-1.5"><Waves className="w-3.5 h-3.5" /> {t.expressivenessModes[mode]}</span>
+                      </button>
+                    ))}
+                  </div>
+                </Field>
               </div>
-              <input
-                type="range" min={0} max={50} step={5}
-                value={weights[k]}
-                onChange={(e) => setWeights({ ...weights, [k]: Number(e.target.value) })}
-                className="w-full accent-indigo-500"
-              />
-            </div>
-          ))}
-        </div>
-      </Card>
+            </details>
+          </Card>
 
-      <div className="flex justify-center pb-10">
-        <Button onClick={() => onStart(config)} disabled={!canStart} className="px-10 py-4 text-base rounded-full">
-          <span className="flex items-center gap-2">
-            <Rocket className="w-5 h-5" />
-            {t.start}
-          </span>
-        </Button>
+          <div className="setup-action">
+            <Button onClick={() => onStart(config)} disabled={!canStart} className="px-10 py-4 text-base rounded-full">
+              <span className="flex items-center gap-2">
+                <Rocket className="w-5 h-5" />
+                {t.start}
+              </span>
+            </Button>
+          </div>
+          {!canStart && (
+            <p className="text-center text-xs text-slate-500 pb-6 flex items-center justify-center gap-1">
+              <FileText className="w-3 h-3" /> {hasJobDescription ? t.candidate.needResume : t.needJd}
+            </p>
+          )}
+        </section>
       </div>
-      {!canStart && (
-        <p className="text-center text-xs text-slate-500 -mt-8 pb-6 flex items-center justify-center gap-1">
-          <FileText className="w-3 h-3" /> {hasJobDescription ? t.candidate.needResume : t.needJd}
-        </p>
-      )}
     </div>
   )
 }

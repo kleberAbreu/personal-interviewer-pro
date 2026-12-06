@@ -205,7 +205,7 @@ const MANUAL_COPY: Record<UiLanguage, ManualCopy> = {
         'The central orb reacts while the interview is running.',
         'Speak naturally; the interviewer listens and responds by voice.',
         'You can interrupt the interviewer by speaking over it.',
-        'The live transcript, timer, and estimated cost stay visible.',
+        'Listen to each question and ask for clarification if needed. The transcript appears after the interview.',
       ],
       buttonsTitle: 'Controls',
       buttons: [
@@ -354,7 +354,7 @@ const MANUAL_COPY: Record<UiLanguage, ManualCopy> = {
         'O orbe central reage enquanto a entrevista roda.',
         'Fale naturalmente; o entrevistador ouve e responde por voz.',
         'Voce pode interromper falando por cima dele.',
-        'Transcricao, tempo e custo estimado ficam visiveis.',
+        'Ouça cada pergunta e peça esclarecimentos se precisar. A transcrição aparece após a entrevista.',
       ],
       buttonsTitle: 'Controles',
       buttons: [

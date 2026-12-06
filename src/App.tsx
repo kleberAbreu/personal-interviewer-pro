@@ -1,5 +1,5 @@
 import { lazy, Suspense, useState } from 'react'
-import { BookOpen, BrainCircuit, CheckCircle2, Languages, Settings } from 'lucide-react'
+import { AudioLines, BookOpen, BrainCircuit, CheckCircle2, Languages, Settings } from 'lucide-react'
 import { runAnalyst, runPlanner, runResearcher } from './agents/agents'
 import SetupForm from './components/SetupForm'
 import { Badge, Button, Card, Spinner } from './components/ui'
@@ -124,12 +124,12 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col">
+    <div className={`min-h-screen flex flex-col ${step === 'interview' ? 'studio' : 'dashboard'}`}>
       <header className="sticky top-0 z-40 bg-slate-950/80 backdrop-blur-md border-b border-slate-800/60 no-print">
         <div className="container mx-auto px-4 md:px-6 py-3 flex flex-wrap sm:flex-nowrap items-center justify-between gap-y-2">
           <div className="flex w-full sm:w-auto items-center gap-2.5">
             <div className="p-2 rounded-xl bg-indigo-600/20 border border-indigo-500/30">
-              <BrainCircuit className="w-5 h-5 text-indigo-400" />
+              <AudioLines className="brand-wave" />
             </div>
             <div>
               <h1 className="font-bold leading-tight">Personal Interviewer <span className="text-indigo-400">Pro</span></h1>
@@ -251,7 +251,7 @@ export default function App() {
                     : settings.models.candidate.model.split('/').pop()}
                 </p>
               )}
-              <p className="text-slate-300"><strong>{t.ready.blocks}:</strong> {plan.interview_plan.blocks.map((b) => b.name).join(' -> ')}</p>
+              <p className="text-slate-300"><strong>{t.ready.blocks}:</strong> {plan.interview_plan.blocks.length}</p>
               <p className="text-xs text-slate-500 pt-1">{t.ready.prepCost} {formatBrl(totalCostUsd, settings.usdToBrl)} {t.loading.estimated}</p>
             </Card>
             <Button onClick={() => setStep('interview')} className="px-10 py-4 text-lg rounded-full">
