@@ -71,6 +71,11 @@ async (page) => {
     await button(/Start interview/)
     await page.getByRole('button', { name: 'Pause' }).waitFor()
     await check()
+    // A language change must preserve the session and its single transcript pair.
+    const languages = page.locator('header button[aria-pressed]')
+    await languages.nth(1).click()
+    await check()
+    await languages.first().click()
     await button('Pause')
     await check()
     await button('Resume')
