@@ -1,3 +1,4 @@
+import PromptEditor from './PromptEditor'
 import { useEffect, useState } from 'react'
 import { Check, KeyRound, MessageSquareText, Receipt, Save, Server, Sparkles, Trash2, X } from 'lucide-react'
 import {
@@ -54,7 +55,7 @@ export default function SettingsPanel({ onClose }: { onClose: () => void }) {
         <div className="p-6 max-h-[65vh] overflow-y-auto">
           {tab === 'keys' && <KeysTab />}
           {tab === 'models' && <ModelsTab />}
-          {tab === 'prompt' && <PromptTab />}
+          {tab === 'prompt' && <PromptEditor />}
           {tab === 'cost' && <CostTab />}
         </div>
         <div className="px-6 py-4 border-t border-slate-800 flex justify-end">
@@ -357,40 +358,6 @@ function CandidateExtras() {
           ariaLabel={t.ttsModel}
         />
       </Field>
-    </div>
-  )
-}
-
-function PromptTab() {
-  const { interviewerTemplate, setInterviewerTemplate, extraInstructions, setExtraInstructions, resetInterviewerTemplate, uiLanguage } = useSettings()
-  const t = settingsCopy[uiLanguage]
-  return (
-    <div className="space-y-5">
-      <Field
-        label={t.promptExtraLabel}
-        hint={t.promptExtraHint}
-      >
-        <textarea
-          className={`${inputCls} h-24 resize-y`}
-          value={extraInstructions}
-          onChange={(e) => setExtraInstructions(e.target.value)}
-          placeholder={t.promptExtraPlaceholder}
-        />
-      </Field>
-      <Field
-        label={t.promptTemplateLabel}
-        hint={t.promptTemplateHint}
-      >
-        <textarea
-          className={`${inputCls} h-80 resize-y font-mono text-xs leading-relaxed`}
-          value={interviewerTemplate}
-          onChange={(e) => setInterviewerTemplate(e.target.value)}
-          spellCheck={false}
-        />
-      </Field>
-      <Button variant="secondary" onClick={resetInterviewerTemplate}>
-        {t.restorePrompt}
-      </Button>
     </div>
   )
 }

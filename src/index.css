@@ -171,3 +171,19 @@ header > div,.workspace { max-width:1140px; margin-inline:auto; }
   .report .score-list .h-2 { background:#e6eeee; print-color-adjust:exact; }
   .report .score-list .h-full { background:#137357; }
 }
+
+.library-controls { display:flex; align-items:end; flex-wrap:wrap; gap:10px; margin:14px 0 10px; }
+.library-controls > label,.library-controls > div { flex:1 1 220px; min-width:0; }
+.library-controls input { min-height:44px; }
+.library-controls button { display:flex; align-items:center; justify-content:center; gap:8px; }
+.library-controls button[aria-haspopup] { justify-content:space-between; }
+.library-controls button svg { width:17px; height:17px; }
+.library summary { padding-block:6px; }
+.library [role=status]:not(:empty) { margin-bottom:6px; }
+@media(max-width:640px) {
+  .library-controls > label,.library-controls > div { flex-basis:100%; }
+  .library-controls > button { flex:auto; padding-inline:8px; }
+  .library-controls > button:last-child[aria-label] { flex:none; }
+  .library-controls button { gap:4px; }
+  .library-controls > button { font-size:13px; }
+}

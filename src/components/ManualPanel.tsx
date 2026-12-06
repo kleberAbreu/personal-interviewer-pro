@@ -196,7 +196,7 @@ const MANUAL_COPY: Record<UiLanguage, ManualCopy> = {
       weightsTitle: 'Scoring weights',
       weights: 'Adjust what matters most: communication, technical depth, culture fit, STAR structure, and depth.',
       spectator: 'Spectator mode lets an AI candidate answer from your resume while you listen. Text plus Gemini TTS is recommended; dual Gemini Live remains experimental.',
-      draft: 'Your setup draft is saved locally in this browser.',
+      draft: 'Under My interviews, name the practice, edit the prompts and save. Select a saved practice to edit or copy it. The first preparation saves the plan. Reuse it next time or generate another. Follow-up questions may vary. Your draft, résumé and saved settings stay in this browser. Clearing site data removes the library.',
     },
     live: {
       title: 'During the interview',
@@ -345,7 +345,7 @@ const MANUAL_COPY: Record<UiLanguage, ManualCopy> = {
       weightsTitle: 'Pesos de avaliacao',
       weights: 'Ajuste o que mais importa: comunicacao, tecnica, culture fit, estrutura STAR e profundidade.',
       spectator: 'O modo espectador deixa uma IA candidata responder com base no seu CV enquanto voce ouve. Texto mais Gemini TTS e o recomendado; Gemini Live duplo continua experimental.',
-      draft: 'Seu rascunho fica salvo localmente neste navegador.',
+      draft: 'Em Minhas entrevistas, dê um nome ao treino, ajuste os prompts e salve. Selecione um treino para editar ou salvar uma cópia. A primeira preparação guarda o roteiro. Nos próximos treinos, você pode reutilizá-lo ou gerar outro. As perguntas de acompanhamento podem variar. O rascunho, o currículo e as configurações ficam neste navegador. Limpar os dados do site apaga a biblioteca.',
     },
     live: {
       title: 'Durante a entrevista',
