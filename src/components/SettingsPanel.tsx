@@ -31,7 +31,7 @@ export default function SettingsPanel({ onClose }: { onClose: () => void }) {
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-start justify-center overflow-y-auto p-4 md:p-10 no-print">
       <Card className="w-full max-w-3xl p-0 overflow-hidden shadow-2xl">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-800">
+        <div className="flex items-center justify-between panel-art px-6 py-4 border-b border-slate-800">
           <h2 className="text-lg font-bold">{t.title}</h2>
           <button aria-label={uiLanguage === 'pt-BR' ? 'Fechar' : 'Close'} onClick={onClose} className="p-2 hover:bg-slate-800 rounded-lg text-slate-400">
             <X className="w-5 h-5" />
