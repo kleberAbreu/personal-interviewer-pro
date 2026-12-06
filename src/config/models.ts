@@ -331,7 +331,7 @@ export const ROLE_SUGGESTIONS: Record<AgentRole, RoleSuggestion> = {
   },
   interviewer: {
     title: 'Entrevistador (voz ao vivo)',
-    description: 'Conduz a entrevista por voz realtime via Gemini Live ou OpenAI WebRTC.',
+    description: 'Conduz a entrevista por voz realtime via Gemini Live ou OpenAI Realtime.',
     recommended: direct('gpt-realtime-2.1'),
     alternatives: [
       { provider: 'gemini', model: 'gemini-4-live' },

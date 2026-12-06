@@ -69,7 +69,7 @@ or clarification if needed. The transcript is available after the interview.
 The studio shows time and estimated cost. You can mute, pause, resume, interrupt the interviewer, or end manually.
 The interviewer can also call `end_interview` after its final goodbye.
 
-OpenAI uses browser-native WebRTC audio and a data channel for events. Gemini
+OpenAI uses a TLS WebSocket for both audio and events. Gemini
 uses Live API audio, context compression, session resumption, and proactive
 reconnection on `GoAway`.
 

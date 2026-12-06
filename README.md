@@ -18,7 +18,7 @@ for spectator mode. This leaves prompts, language and keys intact.
 | Role | Default |
 | --- | --- |
 | Research, planning, report | GPT-6.2 Sol |
-| Live interviewer | GPT Realtime 2.1 over WebRTC |
+| Live interviewer | GPT Realtime 2.1 over WebSocket |
 | Spectator candidate | GPT-6.1 Terra plus Gemini TTS (requires Gemini) |
 
 Direct GPT requests use the server key, with storage disabled for text completions.
@@ -37,7 +37,7 @@ rough estimate. Long context, caching and provider tiers can change billing.
 
 Gemini uses microphone gating during speaker playback to prevent echo-driven
 interruptions. Wait for the interviewer to finish before answering. Pausing
-preserves the playback queue. OpenAI continues to use native WebRTC turn handling.
+preserves the playback queue. OpenAI uses server-side speech detection and client-side audio playback.
 
 ## Run Locally
 
@@ -58,7 +58,7 @@ stored in `localStorage`, included in the Vite bundle, or returned by the
 broker. The broker saves `.env.local` with owner-only permissions and proxies direct text and TTS. For live voice it issues temporary credentials:
 
 - OpenAI voice receives a short-lived Realtime client secret and connects with
-  WebRTC using the GA interface.
+  a TLS WebSocket using the GA interface.
 - Gemini voice receives a one-use token restricted to a new session window and
   the selected Live model.
 
@@ -108,7 +108,7 @@ src/components/     Setup, live/spectator interview, settings, manual, and repor
 src/config/         Model catalog, capabilities, voices, and prompts
 src/providers/      Direct OpenAI broker and browser OpenRouter text calls
 src/services/       Token-based cost calculation
-src/voice/          Gemini Live, OpenAI WebRTC, TTS, and spectator adapters
+src/voice/          Gemini Live, OpenAI Realtime, TTS, and spectator adapters
 ```
 
 ## Quality Checks
@@ -131,8 +131,7 @@ For the longer browser smoke check, start `npm run dev`, open localhost:5173
 with Playwright CLI, then pass `scripts/check-voice-browser.js` to its `run-code`
 command. Inspect `window.voiceSmoke`: both providers must finish five turns
 without errors, and Gemini must continue for over ten minutes. This uses live,
-billed provider sessions. Gemini audio bytes are recorded; OpenAI WebRTC audio
-must additionally be checked in inbound RTP stats. The smoke uses typed candidate
+billed provider sessions. The check counts PCM audio bytes for both providers. The smoke uses typed candidate
 input; microphone/echo and output-device checks remain separate acceptance tests.
 
 See [MANUAL.md](MANUAL.md) for the full English user guide and

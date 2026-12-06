@@ -3,8 +3,7 @@ import { StudioOrb } from './StudioOrb'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AlertCircle, Clock, DollarSign, Mic, MicOff, NotebookPen, Pause, PhoneOff, Play, RefreshCw } from 'lucide-react'
 import { buildInterviewerPrompt } from '../config/prompts'
-import { liveCopy } from '../i18n'
-import { sanitizeErrorMessage, toSafeErrorMessage } from '../lib/errors'
+import { formatAppError, liveCopy } from '../i18n'
 import { addVoiceUsage, emptyVoiceUsage, voiceCostUsd, formatBrl } from '../services/cost'
 import { useSettings } from '../store'
 import { startVoiceSession, type VoiceSession } from '../voice'
@@ -32,6 +31,7 @@ export default function LiveInterview({ config, brief, plan, previousCostUsd, on
   const [timeLeft, setTimeLeft] = useState(config.duration * 60)
   const [voiceCost, setVoiceCost] = useState(0)
 
+  const attemptRef = useRef<AbortController | null>(null)
   const sessionRef = useRef<VoiceSession | null>(null)
   const transcriptRef = useRef<TranscriptEntry[]>([])
   const voiceUsageRef = useRef(emptyVoiceUsage())
@@ -42,6 +42,7 @@ export default function LiveInterview({ config, brief, plan, previousCostUsd, on
   const finish = useCallback(() => {
     if (finishedRef.current) return
     finishedRef.current = true
+    attemptRef.current?.abort()
     sessionRef.current?.stop()
     sessionRef.current = null
     const cost = voiceCostUsd(interviewerRef, voiceUsageRef.current)
@@ -50,6 +51,11 @@ export default function LiveInterview({ config, brief, plan, previousCostUsd, on
   }, [onFinish])
 
   const connect = useCallback(async () => {
+    attemptRef.current?.abort()
+    const attempt = new AbortController()
+    attemptRef.current = attempt
+    setPaused(false)
+    setMuted(false)
     setError(null)
     setConnected(false)
     sessionRef.current?.stop()
@@ -67,9 +73,11 @@ export default function LiveInterview({ config, brief, plan, previousCostUsd, on
 
     try {
       const brokerStatus = await getVoiceBrokerStatus()
+      if (attempt.signal.aborted) return
       if (interviewerRef.provider === 'openai' && !brokerStatus.openai) throw new Error(t.missingOpenAi)
       if (interviewerRef.provider === 'gemini' && !brokerStatus.gemini) throw new Error(t.missingGemini)
-      sessionRef.current = await startVoiceSession(interviewerRef, {
+      const session = await startVoiceSession(interviewerRef, {
+        signal: attempt.signal,
         model: interviewerRef.model,
         voiceName: config.voiceName,
         systemInstruction,
@@ -78,37 +86,34 @@ export default function LiveInterview({ config, brief, plan, previousCostUsd, on
         reasoningMode: config.voiceReasoningMode,
         expressiveness: config.voiceExpressiveness,
       }, {
-        onOpen: () => setConnected(true),
-        onAudioLevel: setLevel,
+        onOpen: () => { if (!attempt.signal.aborted) setConnected(true) },
+        onAudioLevel: value => { if (!attempt.signal.aborted) setLevel(value) },
         onTranscript: (role, text) => {
+          if (attempt.signal.aborted) return
           const entry: TranscriptEntry = { role, text, at: Date.now() }
           transcriptRef.current.push(entry)
         },
         onUsage: (delta) => {
+          if (attempt.signal.aborted) return
           voiceUsageRef.current = addVoiceUsage(voiceUsageRef.current, delta)
           setVoiceCost(voiceCostUsd(interviewerRef, voiceUsageRef.current))
         },
         onEndRequested: (delaySec) => {
           // Espera o áudio da despedida terminar antes de encerrar
-          setTimeout(finish, (delaySec + 1.5) * 1000)
+          setTimeout(() => { if (!attempt.signal.aborted) finish() }, (delaySec + 1.5) * 1000)
         },
         onError: (msg) => {
-          if (!finishedRef.current) {
+          if (!attempt.signal.aborted && !finishedRef.current) {
             setConnected(false)
-            setError(sanitizeErrorMessage(msg))
+            setError(formatAppError(msg, settings.uiLanguage, t.connectFailed))
           }
         },
-        onClose: () => setConnected(false),
+        onClose: () => { if (!attempt.signal.aborted) setConnected(false) },
       })
+      if (attempt.signal.aborted) session.stop()
+      else sessionRef.current = session
     } catch (e) {
-      const message = toSafeErrorMessage(e, t.connectFailed)
-      setError(
-        message === 'VOICE_BROKER_UNAVAILABLE'
-          ? t.brokerUnavailable
-          : message === 'VOICE_CREDENTIAL_EXPIRED'
-            ? t.credentialExpired
-            : message,
-      )
+      if (!attempt.signal.aborted) setError(formatAppError(e, settings.uiLanguage, t.connectFailed))
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -119,6 +124,7 @@ export default function LiveInterview({ config, brief, plan, previousCostUsd, on
     const id = window.setTimeout(() => void connect(), 0)
     return () => {
       window.clearTimeout(id)
+      attemptRef.current?.abort()
       sessionRef.current?.stop()
       sessionRef.current = null
     }
@@ -179,7 +185,7 @@ export default function LiveInterview({ config, brief, plan, previousCostUsd, on
 
       <div className="text-center">
         <h2 role="status" className="text-2xl font-bold">
-          {!connected ? t.connecting : paused ? t.paused : t.running}
+          {error ? t.connectFailed : !connected ? t.connecting : paused ? t.paused : t.running}
         </h2>
         <p className="text-slate-400 mt-1 text-sm max-w-md">
           {paused
@@ -191,7 +197,7 @@ export default function LiveInterview({ config, brief, plan, previousCostUsd, on
 
       {error && (
         <Card className="p-5 border-red-500/40 bg-red-950/30 max-w-md text-center space-y-3">
-          <div className="flex items-center justify-center gap-2 text-red-300 font-medium text-sm">
+          <div role="alert" className="flex items-center justify-center gap-2 text-red-300 font-medium text-sm">
             <AlertCircle className="w-5 h-5 shrink-0" />
             {error}
           </div>
@@ -205,7 +211,7 @@ export default function LiveInterview({ config, brief, plan, previousCostUsd, on
         <div className="flex flex-wrap gap-4 justify-center items-center">
           <button
             onClick={toggleMute}
-            disabled={paused}
+            disabled={paused || !connected}
             aria-pressed={muted}
             aria-label={muted ? t.unmute : t.mute}
             title={muted ? t.unmute : t.mute}
