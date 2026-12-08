@@ -29,9 +29,10 @@ describe('OpenAI Realtime usage parser', () => {
 
 const mocks = vi.hoisted(() => ({
   secret: vi.fn(), mic: { start: vi.fn(), stop: vi.fn(), muted: false },
-  player: { resume: vi.fn(), playPcm16: vi.fn(), pause: vi.fn(), remainingSeconds: vi.fn(), interrupt: vi.fn(), close: vi.fn() },
+  player: { duck: vi.fn(), resume: vi.fn(), playPcm16: vi.fn(), pause: vi.fn(), remainingSeconds: vi.fn(), interrupt: vi.fn(), close: vi.fn() },
 }))
 vi.mock('./broker', () => ({ requestOpenAiClientSecret: mocks.secret }))
+vi.mock('./silero', () => ({ loadSilero: async () => () => async () => 0.99 }))
 vi.mock('./audio', async importOriginal => ({
   ...await importOriginal<typeof import('./audio')>(),
   MicCapture: class { constructor() { return mocks.mic } },
@@ -97,7 +98,8 @@ it('starts only after the configured session is acknowledged and streams both di
   capture(new Float32Array([0.9]), 0.02)
   expect(ws.events().map(e => e.type)).not.toContain('input_audio_buffer.append')
   expect(mocks.player.interrupt).not.toHaveBeenCalled()
-  for (let n = 0; n < 20 && !mocks.player.interrupt.mock.calls.length; n++) {
+  for (let n = 0; n < 45 && !mocks.player.interrupt.mock.calls.length; n++) {
+    await new Promise(resolve => setTimeout(resolve, 3))
     capture(Float32Array.from({ length: 480 }, (_, i) => 0.04 * Math.sin((480 * n + i) * 0.05)), 0.02)
   }
   expect(mocks.player.interrupt).toHaveBeenCalledOnce()

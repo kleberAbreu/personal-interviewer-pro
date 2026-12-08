@@ -1,29 +1,44 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { SpeechInterrupt } from './speechInterrupt'
 
-it.each([16000,24000])('preserves sustained speech with small microphone frames at %i Hz', rate => {
-  const gate = new SpeechInterrupt(rate)
-  const size = rate / 100
-  for (let n = 0; n < 40; n++) {
-    const samples = Float32Array.from({ length: size }, (_, i) => 0.045 * Math.sin(2 * Math.PI * 165 * (i + n * size) / rate))
-    const audio = gate.push(samples)
-    if (audio) {
-      expect(n).toBeGreaterThanOrEqual(27)
-      expect(audio.length).toBe((n + 1) * size)
-      return
-    }
+vi.mock('./silero', () => ({ loadSilero: async () => () => async (frame: Float32Array) => frame[0] }))
+const frame = (p: number) => new Float32Array(512).fill(p)
+async function setup(level: 'low' | 'medium' | 'high') {
+  const duck = vi.fn(), ready = vi.fn()
+  const gate = new SpeechInterrupt(16000, level, duck, ready)
+  await vi.waitFor(() => expect(ready).toHaveBeenCalledWith(true))
+  async function feed(p: number, count: number) {
+    for (let i = 0; i < count; i++) expect(gate.push(frame(p))).toBeNull()
+    await new Promise(resolve => setTimeout(resolve, 0))
   }
-  throw Error('No interruption')
+  return { gate, duck, feed }
+}
+it.each([['low', 19], ['medium', 14], ['high', 9]] as const)('confirms %s only after sustained speech and preserves onset', async (level, count) => {
+  const { gate, duck, feed } = await setup(level)
+  await feed(0, 15)
+  await feed(1, count - 1)
+  expect(duck.mock.calls).toEqual([[true]])
+  await feed(1, 1)
+  const audio = gate.push(frame(1))!
+  expect(audio.indexOf(1)).toBe(5 * 512)
+  expect(audio.length).toBe((count + 6) * 512)
+  expect(duck.mock.calls).toEqual([[true], [false]])
 })
-
-it('rejects a short voiced burst, sustained broadband noise and silence', () => {
-  const gate = new SpeechInterrupt(16000)
-  let seed = 42
-  for (let n = 0; n < 150; n++) {
-    const audio = Float32Array.from({ length: 320 }, (_, i) => {
-      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
-      return n < 7 ? 0.5 * Math.sin(i * 0.07) : n < 90 ? (seed / 2**32 - 0.5) * 0.12 : 0
-    })
-    expect(gate.push(audio)).toBeNull()
-  }
+it('restores volume after short sounds and ignores stale predictions on reset', async () => {
+  const { gate, duck, feed } = await setup('low')
+  await feed(1, 6)
+  await feed(0, 5)
+  expect(duck.mock.calls).toEqual([[true], [false]])
+  for (let i = 0; i < 20; i++) gate.push(frame(1))
+  gate.reset()
+  await feed(0.7, 20)
+  expect(gate.finish()).toBeNull()
+  expect(duck).toHaveBeenCalledTimes(2)
+})
+it('keeps speech overlapping the natural end of playback and clears attenuation', async () => {
+  const { gate, duck, feed } = await setup('low')
+  await feed(1, 7)
+  expect(gate.finish()?.length).toBe(7 * 512)
+  expect(duck).toHaveBeenLastCalledWith(false)
+  expect(gate.finish()).toBeNull()
 })

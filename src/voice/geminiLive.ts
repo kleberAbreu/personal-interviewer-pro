@@ -150,7 +150,7 @@ export async function startGeminiLive(
   const ai = new GoogleGenAI({ apiKey: credential.token, httpOptions: { apiVersion: 'v1beta' } })
   const mic = new MicCapture()
   const player = opts.playback ?? new PcmPlayer(24000)
-  const turns = opts.captureMic === false ? undefined : new InterviewTurns(opts.turnMode ?? 'automatic', cb.onTurnPhase, 16000)
+  const turns = opts.captureMic === false ? undefined : new InterviewTurns(opts.turnMode ?? 'automatic', cb.onTurnPhase, 16000, opts.sensitivity, quiet => player.duck(quiet), cb.onDetectorReady)
   let userMuted = false
   let paused = false
   const manual = turns?.mode === 'manual'
@@ -399,6 +399,7 @@ export async function startGeminiLive(
             }, resumeAttempts * 500)
             return
           }
+          turns?.close()
           playbackMicGuard.close()
           mic.stop()
           session = null
@@ -426,6 +427,7 @@ export async function startGeminiLive(
     closed = true
     playbackMicGuard.close()
     mic.stop()
+    turns?.close()
     if (!opts.playback) player.close()
     throw error
   }
@@ -469,6 +471,7 @@ export async function startGeminiLive(
       flushTranscripts()
       flushFallbackUsage()
       mic.stop()
+      turns?.close()
       if (!opts.playback) player.close()
       try { session?.close() } catch { /* already closed */ }
       session = null

@@ -29,6 +29,14 @@ describe('saved interviews', () => {
     expect(readPresets()[0].settings).not.toHaveProperty('usdToBrl')
   })
 
+  it('persists interruption sensitivity without requiring a new plan', () => {
+    const tuned: Preset = { ...preset, config: { ...preset.config, sensitivity: 'medium' } }
+    writePreset(undefined, tuned)
+    expect(readPresets()[0].config.sensitivity).toBe('medium')
+    expect(samePlanningInputs(preset, tuned)).toBe(true)
+    expect(sameSnapshot(preset, tuned)).toBe(false)
+  })
+
   it('saves the manual answer mode without invalidating a prepared interview', () => {
     const manual: Preset = { ...preset, config: { ...preset.config, turnMode: 'manual' } }
     writePreset(undefined, manual)

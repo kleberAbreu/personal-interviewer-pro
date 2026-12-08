@@ -88,7 +88,7 @@ export async function startOpenAiRealtime(opts: VoiceSessionOptions, cb: VoiceCa
   let inputSeconds = 0
   let outputSeconds = 0
   let currentAudio: { id: string; index: number; seconds: number } | undefined
-  const turns = opts.captureMic === false ? undefined : new InterviewTurns(opts.turnMode ?? 'automatic', cb.onTurnPhase)
+  const turns = opts.captureMic === false ? undefined : new InterviewTurns(opts.turnMode ?? 'automatic', cb.onTurnPhase, 24000, opts.sensitivity, quiet => player.duck(quiet), cb.onDetectorReady)
   player.onDrained = () => turns?.drained()
   let generating = false
   let responseId: string | undefined
@@ -121,6 +121,7 @@ export async function startOpenAiRealtime(opts: VoiceSessionOptions, cb: VoiceCa
     clearTimeout(timer)
     opts.signal?.removeEventListener('abort', abort)
     mic.stop()
+    turns?.close()
     player.close()
     socket?.close()
   }

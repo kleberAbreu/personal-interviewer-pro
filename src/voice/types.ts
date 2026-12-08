@@ -1,4 +1,4 @@
-import type { Language, TurnMode, VoiceExpressiveness, VoiceReasoningMode, VoiceUsage } from '../types'
+import type { Language, Sensitivity, TurnMode, VoiceExpressiveness, VoiceReasoningMode, VoiceUsage } from '../types'
 
 export interface VoiceSessionOptions {
   model: string
@@ -14,6 +14,7 @@ export interface VoiceSessionOptions {
    */
   captureMic?: boolean
   turnMode?: TurnMode
+  sensitivity?: Sensitivity
   signal?: AbortSignal
   playback?: import('./audio').PcmPlayer
   /** Envia o kickoff inicial pedindo para o modelo começar (default true). */
@@ -24,6 +25,7 @@ export interface VoiceSessionOptions {
 
 export interface VoiceCallbacks {
   onOpen: () => void
+  onDetectorReady?: (ready: boolean) => void
   onTurnPhase?: (phase: import('./interviewTurns').TurnPhase) => void
   onAudioLevel: (level: number) => void
   onTranscript: (role: 'interviewer' | 'candidate', text: string) => void

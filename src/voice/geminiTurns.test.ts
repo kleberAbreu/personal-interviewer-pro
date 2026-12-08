@@ -11,10 +11,11 @@ vi.mock('@google/genai/web', async importOriginal => ({
   GoogleGenAI: class { live = { connect: m.connect } },
 }))
 vi.mock('./broker', () => ({ requestGeminiToken: async () => ({ token: 'test', expiresAt: new Date(Date.now() + 60000).toISOString() }) }))
+vi.mock('./silero', () => ({ loadSilero: async () => () => async () => 0.99 }))
 vi.mock('./audio', async importOriginal => ({
   ...await importOriginal<typeof import('./audio')>(),
   MicCapture: class { start = m.start; stop() {} },
-  PcmPlayer: class { remainingSeconds = m.remaining; interrupt = m.interrupt; playPcm16 = m.play; close() {} },
+  PcmPlayer: class { duck() {} remainingSeconds = m.remaining; interrupt = m.interrupt; playPcm16 = m.play; close() {} },
 }))
 afterEach(() => vi.resetAllMocks())
 
@@ -40,7 +41,8 @@ it.each(['manual', 'automatic'] as const)('controls Gemini microphone frames and
     expect(onTurnPhase).toHaveBeenLastCalledWith('speaking')
     expect(m.send.mock.calls.filter(([x]) => x.audio)).toHaveLength(0)
     if (turnMode === 'manual') session.interruptInterviewer?.()
-    else for (let n = 0; n < 20 && !m.interrupt.mock.calls.length; n++) {
+    else for (let n = 0; n < 45 && !m.interrupt.mock.calls.length; n++) {
+      await new Promise(resolve => setTimeout(resolve, 3))
       capture(Float32Array.from({ length: 320 }, (_, i) => 0.04 * Math.sin((320 * n + i) * 0.07)), 0.02)
     }
     callbacks.onmessage(chunk)

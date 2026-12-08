@@ -35,8 +35,12 @@ Prices are estimates from the [OpenRouter catalog](https://openrouter.ai/api/v1/
 OpenRouter reported cost takes precedence when present. Auto otherwise uses a
 rough estimate. Long context, caching and provider tiers can change billing.
 
-In automatic mode, sustained voiced input interrupts the interviewer. Short isolated
-sounds are filtered locally. Manual mode uses **I want to speak** for interruptions. Automatic mode uses patient
+Automatic mode runs [Silero VAD v5.1.2](https://github.com/snakers4/silero-vad/tree/v5.1.2/src/silero_vad/data)
+in the browser via ONNX Runtime Web while questions play. The model and licenses
+ship in public/vad. Probable speech lowers playback volume temporarily. Sustained
+speech interrupts and sends buffered audio including the onset. Low (default),
+medium and high require approximately 610, 450 and 290 ms of detected speech.
+If detection is unavailable, use the manual interruption button. Manual mode uses **I want to speak** for interruptions. Automatic mode uses patient
 semantic turn detection on OpenAI and a longer silence window on Gemini. Choose
 **Only when I confirm** during setup to submit each answer by button instead.
 Saved interviews remember this choice. Pausing preserves the playback queue.

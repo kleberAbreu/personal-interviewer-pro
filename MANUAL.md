@@ -66,6 +66,11 @@ reference before you run your own practice interview.
 
 Questions are audio-only in both modes, including during pauses. Ask for a repeat
 or clarification if needed. The transcript is available after the interview.
+In automatic mode, choose interruption sensitivity before starting. Low (default)
+helps reject short noises. Medium and high react faster. While checking for speech,
+the interviewer briefly gets quieter, then continues at normal volume or yields
+the floor. This setting does not shorten pauses allowed during your answer.
+
 The studio shows time and estimated cost. You can mute, pause, resume, interrupt the interviewer, or end manually.
 In automatic mode, speak to take the floor during playback. In manual mode, select **I want to speak**. In automatic
 mode you can pause to think mid-answer. For explicit turn control, choose
