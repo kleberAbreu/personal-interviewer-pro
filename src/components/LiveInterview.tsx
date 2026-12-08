@@ -28,6 +28,7 @@ export default function LiveInterview({ config, brief, plan, previousCostUsd, on
   const [muted, setMuted] = useState(false)
   const [paused, setPaused] = useState(false)
   const manual = config.turnMode === 'manual'
+  const [detector, setDetector] = useState<boolean | null>(null)
   const [turn, setTurn] = useState<TurnPhase>('waiting')
   const [emptyAnswer, setEmptyAnswer] = useState(false)
   const [notes, setNotes] = useState('')
@@ -60,6 +61,7 @@ export default function LiveInterview({ config, brief, plan, previousCostUsd, on
     const attempt = new AbortController()
     attemptRef.current = attempt
     setPaused(false)
+    setDetector(null)
     setTurn('waiting')
     setEmptyAnswer(false)
     setMuted(false)
@@ -86,6 +88,7 @@ export default function LiveInterview({ config, brief, plan, previousCostUsd, on
       const session = await startVoiceSession(interviewerRef, {
         signal: attempt.signal,
         turnMode: config.turnMode,
+        sensitivity: config.sensitivity,
         model: interviewerRef.model,
         voiceName: config.voiceName,
         systemInstruction,
@@ -95,6 +98,7 @@ export default function LiveInterview({ config, brief, plan, previousCostUsd, on
         expressiveness: config.voiceExpressiveness,
       }, {
         onOpen: () => { if (!attempt.signal.aborted) setConnected(true) },
+        onDetectorReady: ready => { if (!attempt.signal.aborted) setDetector(ready) },
         onTurnPhase: phase => {
           if (!attempt.signal.aborted) { setTurn(phase); setEmptyAnswer(false); setLevel(0) }
         },
@@ -201,7 +205,7 @@ export default function LiveInterview({ config, brief, plan, previousCostUsd, on
         <p className="text-slate-400 mt-1 text-sm max-w-md">
           {paused
             ? t.pausedBody
-            : muted ? t.unmute : !connected ? t.listenHint : turn === 'speaking' ? (manual ? t.interruptHint : t.voiceInterruptHint)
+            : muted ? t.unmute : !connected ? t.listenHint : turn === 'speaking' ? (manual ? t.interruptHint : detector ? t.voiceInterruptHint : detector === false ? t.detectorFailed : t.detectorLoading)
               : turn === 'listening' ? (manual ? t.manualHint : t.automaticHint) : t.waitingAudio}
           {!paused && overtime && t.overtime}
         </p>
@@ -219,7 +223,7 @@ export default function LiveInterview({ config, brief, plan, previousCostUsd, on
         </Card>
       )}
 
-      {connected && !error && !paused && manual && (turn === 'speaking' || turn === 'listening') && (
+      {connected && !error && !paused && ((turn === 'speaking' && (manual || !detector)) || (manual && turn === 'listening')) && (
         <div className="flex flex-col items-center gap-2">
           {turn === 'speaking'
             ? <Button disabled={muted} onClick={() => sessionRef.current?.interruptInterviewer?.()}>

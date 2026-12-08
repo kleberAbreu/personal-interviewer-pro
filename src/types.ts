@@ -5,6 +5,7 @@ export type UiLanguage = 'en-US' | 'pt-BR'
 export type VoiceReasoningMode = 'fast' | 'balanced' | 'deep'
 export type VoiceExpressiveness = 'standard' | 'expressive'
 
+export type Sensitivity = 'low' | 'medium' | 'high'
 export type TurnMode = 'automatic' | 'manual'
 /** Quem responde às perguntas: você (voz) ou a IA candidata (modo espectador). */
 export type CandidateMode = 'human' | 'ai'
@@ -40,6 +41,7 @@ export interface InterviewConfig {
   stressMode: boolean
   candidateMode: CandidateMode
   turnMode?: TurnMode
+  sensitivity?: Sensitivity
   voiceName: string
   voiceReasoningMode: VoiceReasoningMode
   voiceExpressiveness: VoiceExpressiveness

@@ -62,6 +62,7 @@ export default function SetupForm({ onStart }: {
     area, customArea: customArea || undefined, interviewType,
     interviewLanguage, feedbackLanguage, stressMode, candidateMode, voiceName: selectedVoiceName,
     voiceReasoningMode, voiceExpressiveness: selectedExpressiveness,
+    ...(draft.fields.sensitivity && draft.fields.sensitivity !== 'low' ? { sensitivity: draft.fields.sensitivity } : {}),
     ...(draft.fields.turnMode === 'manual' ? { turnMode: 'manual' as const } : {}),
     duration, weights, jobDescription, cvText,
   }
@@ -247,6 +248,18 @@ export default function SetupForm({ onStart }: {
                     { value: 'automatic', label: pt ? 'Automaticamente' : 'Automatically' },
                     { value: 'manual', label: pt ? 'Só quando eu concluir' : 'Only when I confirm' },
                   ]} onChange={v => update('turnMode', v === 'manual' ? 'manual' : 'automatic')} />
+              </Field>
+            )}
+            {candidateMode === 'human' && draft.fields.turnMode !== 'manual' && (
+              <Field label={pt ? 'Sensibilidade à interrupção por voz' : 'Voice interruption sensitivity'}
+                hint={pt ? 'Na baixa, a pergunta continua em volume menor enquanto o app confirma sua fala. Aumente se quiser interromper mais rápido. Isso não muda o tempo para responder.'
+                  : 'Low briefly lowers the question volume while checking for speech. Increase sensitivity for faster interruptions. Your answer time stays the same.'}>
+                <Select value={draft.fields.sensitivity ?? 'low'} ariaLabel={pt ? 'Sensibilidade à interrupção por voz' : 'Voice interruption sensitivity'}
+                  options={[
+                    { value: 'low', label: pt ? 'Baixa (padrão)' : 'Low (default)' },
+                    { value: 'medium', label: pt ? 'Média' : 'Medium' },
+                    { value: 'high', label: pt ? 'Alta' : 'High' },
+                  ]} onChange={v => update('sensitivity', v === 'high' || v === 'medium' ? v : 'low')} />
               </Field>
             )}
             {candidateMode === 'ai' && (

@@ -107,6 +107,7 @@ export class MicCapture {
 
 export class PcmPlayer {
   private ctx: AudioContext
+  private gain: GainNode
   private sampleRate: number
   private nextStartTime = 0
   private sources = new Set<AudioBufferSourceNode>()
@@ -119,6 +120,12 @@ export class PcmPlayer {
     // Contexto na taxa nativa; os buffers declaram 24kHz e a Web Audio API
     // reamostra na reprodução. Forçar a taxa do contexto falha em alguns aparelhos.
     this.ctx = new AudioContext()
+    this.gain = this.ctx.createGain()
+    this.gain.connect(this.ctx.destination)
+  }
+
+  duck(quiet: boolean): void {
+    this.gain.gain.setTargetAtTime(quiet ? 0.35 : 1, this.ctx.currentTime, quiet ? 0.025 : 0.045)
   }
 
   /** Enfileira PCM16 mono (bytes) para reprodução contínua. */
@@ -134,7 +141,7 @@ export class PcmPlayer {
     for (let i = 0; i < int16.length; i++) channel[i] = int16[i] / 32768
     const source = this.ctx.createBufferSource()
     source.buffer = buffer
-    source.connect(this.ctx.destination)
+    source.connect(this.gain)
     const startAt = Math.max(this.nextStartTime, this.ctx.currentTime)
     source.start(startAt)
     this.nextStartTime = startAt + buffer.duration

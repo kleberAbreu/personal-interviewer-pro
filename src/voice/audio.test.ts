@@ -9,6 +9,7 @@ describe('PCM playback lifecycle', () => {
     const context = {
       state: 'suspended', currentTime: 0, destination: {}, resume,
       suspend: vi.fn(), close: vi.fn(),
+      createGain: () => ({ connect: vi.fn(), gain: { setTargetAtTime: vi.fn() } }),
       createBuffer: (_channels: number, length: number, rate: number) => ({ duration: length / rate, getChannelData: () => new Float32Array(length) }),
       createBufferSource: () => { const source = { connect: vi.fn(), start: vi.fn(), stop: vi.fn() }; sources.push(source); return source },
     }

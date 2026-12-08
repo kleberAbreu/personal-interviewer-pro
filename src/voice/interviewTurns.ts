@@ -1,5 +1,5 @@
 import { SpeechInterrupt } from './speechInterrupt'
-import type { TurnMode } from '../types'
+import type { Sensitivity, TurnMode } from '../types'
 
 export type TurnPhase = 'waiting' | 'speaking' | 'listening'
 
@@ -8,11 +8,12 @@ export class InterviewTurns {
   private generationEnded = false
   private seconds = 0
   private hasSignal = false
-  private gate: SpeechInterrupt
+  private gate?: SpeechInterrupt
   readonly mode: TurnMode
   private notify?: (phase: TurnPhase) => void
-  constructor(mode: TurnMode, notify?: (phase: TurnPhase) => void, rate = 24000) {
-    this.gate = new SpeechInterrupt(rate)
+  constructor(mode: TurnMode, notify?: (phase: TurnPhase) => void, rate = 24000,
+    sensitivity: Sensitivity = 'low', duck?: (quiet: boolean) => void, status?: (ready: boolean) => void) {
+    if (mode === 'automatic') this.gate = new SpeechInterrupt(rate, sensitivity, duck ?? (() => {}), status ?? (() => {}))
     this.mode = mode
     this.notify = notify
   }
@@ -22,17 +23,18 @@ export class InterviewTurns {
     this.phase = next
     this.notify?.(next)
   }
-  resetDetection() { this.gate.reset() }
+  close() { this.gate?.close() }
+  resetDetection() { this.gate?.reset() }
   microphone(frame: Float32Array, interrupt: () => void): Float32Array | null {
     if (this.phase === 'waiting') return null
     if (this.phase === 'speaking') {
       if (this.mode !== 'automatic') return null
-      const speech = this.gate.push(frame)
+      const speech = this.gate?.push(frame)
       if (!speech) return null
       interrupt()
       return (this.phase as TurnPhase) === 'listening' ? speech : null
     }
-    const start = this.gate.finish()
+    const start = this.gate?.finish()
     if (!start) return frame
     const full = new Float32Array(start.length + frame.length)
     full.set(start)
