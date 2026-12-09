@@ -749,6 +749,7 @@ export function formatAppError(error: unknown, lang: UiLanguage, fallback: strin
     VOICE_MIC_MISSING: lang === 'pt-BR' ? 'Nenhum microfone disponível. Conecte um microfone e tente novamente.' : 'No microphone is available. Connect a microphone and try again.',
     RESEARCH_BRIEF_FAILED: appCopy[lang].errors.researchFailed,
     INTERVIEW_PLAN_FAILED: appCopy[lang].errors.planFailed,
+    REPORT_INTERRUPTED: lang === 'pt-BR' ? 'O provedor interrompeu o relatório antes de concluir. A transcrição continua nesta aba.' : 'The provider stopped before completing the report. The transcript is still in this tab.',
     REPORT_INVALID: appCopy[lang].errors.reportInvalid,
     MODEL_EMPTY_RESPONSE: appCopy[lang].errors.modelEmpty,
     MODEL_JSON_NOT_FOUND: appCopy[lang].errors.modelJsonNotFound,
@@ -756,6 +757,9 @@ export function formatAppError(error: unknown, lang: UiLanguage, fallback: strin
     CANDIDATE_EMPTY_RESPONSE: appCopy[lang].errors.candidateEmpty,
     CANDIDATE_RESPONSE_FAILED: appCopy[lang].errors.candidateFailed,
     SESSION_STATE_LOST: appCopy[lang].errors.lostState,
+  }
+  if (error instanceof Error && (error.name === 'TimeoutError' || /signal timed out/i.test(error.message))) {
+    return lang === 'pt-BR' ? 'O provedor demorou além do limite de espera. Confira a conexão ou escolha um modelo mais rápido.' : 'The provider exceeded the time limit. Check your connection or choose a faster model.'
   }
   if (error instanceof Error && error.message.startsWith('MISSING_API_KEY:')) {
     return appCopy[lang].errors.missingKey(error.message.replace('MISSING_API_KEY:', ''))

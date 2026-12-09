@@ -1,0 +1,15 @@
+import type { TranscriptEntry } from '../types'
+
+// Preserve paragraph breaks within a single turn, including pasted CRLF text.
+export function parseTranscript(raw: string): TranscriptEntry[] {
+  const turns: TranscriptEntry[] = []
+  for (const line of raw.trim().split(/\r?\n/)) {
+    const match = /^\s*(Entrevistador[a]?|Interviewer|Você|Voce|You|Candidat[oa]|Candidate)\s*:\s*(.*)$/i.exec(line)
+    if (match) {
+      turns.push({ role: /^(entrevistador|interviewer)/i.test(match[1]) ? 'interviewer' : 'candidate', text: match[2], at: 0 })
+    } else if (turns.length) {
+      turns[turns.length - 1].text += '\n' + line
+    }
+  }
+  return turns.map(turn => ({ ...turn, text: turn.text.trim() })).filter(turn => turn.text)
+}

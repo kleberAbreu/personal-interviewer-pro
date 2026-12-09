@@ -67,10 +67,11 @@ ${config.cvText || '(not provided)'}`,
 
 export async function runAnalyst(
   config: InterviewConfig,
-  plan: InterviewPlan,
+  plan: InterviewPlan | null,
   transcript: string,
   ref: ModelRef,
   keys: ApiKeys,
+  onReportProgress: (chars: number) => void = () => {},
 ): Promise<AgentResult<ReportData>> {
   // Transcrição insuficiente: não gasta tokens, devolve relatório "insufficient"
   if (!transcript || transcript.length < 80) {
@@ -80,7 +81,7 @@ export async function runAnalyst(
         meta: {
           generated_at: new Date().toISOString(),
           role_title: config.area,
-          seniority_expected: { level: plan.metadata?.seniority_inferred?.level ?? '?' },
+          seniority_expected: { level: plan?.metadata?.seniority_inferred?.level ?? '?' },
           evidence_status: 'insufficient',
         },
         executive_summary: {
@@ -105,17 +106,30 @@ export async function runAnalyst(
     keys,
     system: analystPrompt(config.feedbackLanguage),
     user: `INPUT DATA:
-- Area: ${config.area}
+- Area: ${config.customArea || config.area}
 - JD: ${config.jobDescription}
 - Resume (CONTEXT ONLY): ${config.cvText || '(not provided)'}
-- Inferred seniority: ${JSON.stringify(plan.metadata?.seniority_inferred)}
+- Inferred seniority: ${JSON.stringify(plan?.metadata?.seniority_inferred ?? 'Infer from context if available')}
 - Weights: ${JSON.stringify(config.weights)}
 - TRANSCRIPT (SOURCE OF TRUTH):
 ${transcript}`,
     maxTokens: 24000,
+    onReportProgress,
   })
   const parsed = extractJson<ReportData & { report_data?: ReportData }>(result.text)
   const data = parsed.report_data ?? parsed
-  if (!data.competency_breakdown) throw new Error('REPORT_INVALID')
+  // Keep the transcript and retry screen available if a model omits a section
+  // or sends a score that the report view cannot format.
+  const summary = data?.executive_summary
+  const score = (n: unknown) => n === null || (typeof n === 'number' && n >= 1 && n <= 5)
+  const list = (v: unknown) => Array.isArray(v) && v.every(item => item != null)
+  if (!data?.meta?.seniority_expected || !summary || !score(summary.overall_weighted_score_1_to_5)
+    || !list(summary.top_strengths) || !list(summary.top_gaps) || !list(data.key_moments)
+    || !list(data.competency_breakdown) || !data.competency_breakdown.every(c =>
+      score(c.score_1_to_5) && list(c.what_went_well) && list(c.what_to_improve))
+    || !list(data.question_level_feedback) || !data.question_level_feedback.every(q => list(q.issues_detected))
+    || !list(data.two_week_training_plan?.weekly_goals) || !data.two_week_training_plan.weekly_goals.every(w => list(w.goals))) {
+    throw new Error('REPORT_INVALID')
+  }
   return { data, costUsd: textCostUsd(ref, result.usage) }
 }
