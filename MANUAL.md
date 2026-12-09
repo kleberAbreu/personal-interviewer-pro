@@ -99,3 +99,15 @@ restricted project keys.
 For a public deployment, add authentication, quotas, rate limits, monitoring,
 server-side text calls, and provider-specific ephemeral credentials. Do not
 publish `.env.local` or expose the local broker to a public interface.
+
+### Recovering a report
+
+Keep the interview tab open while the report is generated. For OpenRouter reports,
+the app receives the response incrementally and waits up to ten minutes. You can
+copy the transcript while waiting or after a failure. Retrying may use more credits.
+
+To recover a copied interview, open the home screen, check the job, résumé, weights,
+language and analyst, then expand **Generate a report from a transcript**. Paste
+the conversation with speaker labels and select **Generate report only**.
+Only the analyst runs. The pasted conversation is held in memory and sent to the
+selected provider when you submit. Keep your own copy before leaving the page.

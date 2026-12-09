@@ -2,6 +2,8 @@ import { apiPath, visitorHeaders } from '../publicAccess'
 import type { ApiKeys, ModelRef, TokenUsage } from '../types'
 import { sanitizeErrorMessage } from '../lib/errors'
 
+import { readReportStream } from './reportStream'
+
 const OPENROUTER_BASE_URL = 'https://openrouter.ai/api/v1'
 const APP_REFERER = 'https://github.com/kleberAbreu/personal-interviewer-pro'
 const APP_TITLE = 'Personal Interviewer Pro'
@@ -10,6 +12,7 @@ export interface ChatParams {
   ref: ModelRef
   keys: ApiKeys
   system: string
+  onReportProgress?: (chars: number) => void
   user: string
   maxTokens?: number
 }
@@ -59,7 +62,7 @@ interface CompletionBody {
   response_format?: { type: 'json_object' }
 }
 
-async function completions(ref: ModelRef, keys: ApiKeys, body: CompletionBody): Promise<ChatResult> {
+async function completions(ref: ModelRef, keys: ApiKeys, body: CompletionBody, progress?: (chars: number) => void): Promise<ChatResult> {
   const direct = ref.provider === 'openai'
   if (!direct && ref.provider !== 'openrouter') throw new Error('Unsupported text provider.')
   const headers: Record<string, string> = { 'Content-Type': 'application/json' }
@@ -68,16 +71,23 @@ async function completions(ref: ModelRef, keys: ApiKeys, body: CompletionBody): 
     headers['HTTP-Referer'] = APP_REFERER
     headers['X-Title'] = APP_TITLE
   }
+  const stream = !direct && !!progress
   const res = await fetch(direct ? apiPath('/api/text/openai') : `${OPENROUTER_BASE_URL}/chat/completions`, {
     redirect: 'error',
-    signal: AbortSignal.timeout(direct ? 255000 : 120000),
+    signal: AbortSignal.timeout(direct ? 255000 : stream ? 600000 : 120000),
     method: 'POST',
     headers: direct ? { ...headers, ...visitorHeaders('openai') } : headers,
-    body: JSON.stringify(body),
+    body: JSON.stringify(stream ? { ...body, stream: true } : body),
   })
 
   if (!res.ok) throw new Error(`${direct ? 'OpenAI' : 'OpenRouter'} ${res.status}: ${await readError(res)}`)
+  if (stream && res.headers.get('content-type')?.includes('text/event-stream')) {
+    return readReportStream(res, progress)
+  }
   const data = await res.json()
+  if (progress && data.choices?.[0]?.finish_reason && data.choices[0].finish_reason !== 'stop') {
+    throw new Error('REPORT_INTERRUPTED')
+  }
   return {
     text: data?.choices?.[0]?.message?.content ?? '',
     usage: {
@@ -97,7 +107,7 @@ export async function chatJson(p: ChatParams): Promise<ChatResult> {
     ],
     max_tokens: p.maxTokens ?? 20000,
     response_format: { type: 'json_object' },
-  })
+  }, p.onReportProgress)
 }
 
 /** Chat multi-turno em texto livre (sem JSON). Usado pela IA Candidata. */

@@ -3,6 +3,8 @@ import { Bot, BrainCircuit, Briefcase, FileText, Flame, Globe2, Mic2, ArrowRight
 import { modelInfo, compatibleVoice, supportsAffectiveDialog, supportsVoiceReasoning, voicesForModel } from '../config/models'
 import { areaLabels, interviewTypeLabels, setupCopy } from '../i18n'
 import VoicePreview from './VoicePreview'
+import TranscriptImport from './TranscriptImport'
+import type { TranscriptEntry } from '../types'
 import InterviewLibrary from './InterviewLibrary'
 import { interviewSettings, readPresets, sameSnapshot } from '../lib/presets'
 import type { Preset } from '../lib/presets'
@@ -31,7 +33,8 @@ function loadDraft() {
   return { presetId, fields: { ...blankConfig(), ...fields } }
 }
 
-export default function SetupForm({ onStart }: {
+export default function SetupForm({ onStart, onImport }: {
+  onImport: (config: InterviewConfig, entries: TranscriptEntry[]) => void
   onStart: (config: InterviewConfig, preset?: Preset, reuse?: boolean) => void
 }) {
   const settings = useSettings()
@@ -109,6 +112,8 @@ export default function SetupForm({ onStart }: {
           setReuse(true)
         }}
       /> : <p role="alert">{pt ? 'Não foi possível abrir as entrevistas salvas neste navegador.' : 'Could not open saved interviews in this browser.'}</p>}
+      <TranscriptImport pt={pt} model={settings.models.analyst.provider + ' · ' + settings.models.analyst.model}
+        submit={entries => onImport(config, entries)} />
       <div className="setup-grid">
         <section className="space-y-5">
           <Card className="p-6 space-y-6">

@@ -42,6 +42,7 @@ export default function App() {
   const [plan, setPlan] = useState<InterviewPlan | null>(null)
   const [report, setReport] = useState<ReportData | null>(null)
   const [transcript, setTranscript] = useState<TranscriptEntry[]>([])
+  const [reportChars, setReportChars] = useState(0)
   const [analysisError, setAnalysisError] = useState<unknown | null>(null)
   const [loadingPhase, setLoadingPhase] = useState<'researcher' | 'planner' | 'analyst'>('researcher')
   const [errorText, setErrorText] = useState<unknown | null>(null)
@@ -104,16 +105,17 @@ export default function App() {
   }
 
   // Geração do relatório isolada para poder ser re-tentada sem perder a entrevista.
-  const analyze = async (finalTranscript: TranscriptEntry[]) => {
+  const analyze = async (finalTranscript: TranscriptEntry[], context = config, script = plan) => {
+    setReportChars(0)
     setStep('analyzing')
     setAnalysisError(null)
     setLoadingPhase('analyst')
     try {
-      if (!config || !plan) throw new Error('SESSION_STATE_LOST')
+      if (!context) throw new Error('SESSION_STATE_LOST')
       const text = finalTranscript
         .map((entry) => `${entry.role === 'candidate' ? t.transcriptRoles.candidate : t.transcriptRoles.interviewer}: ${entry.text}`)
         .join('\n')
-      const analysis = await runAnalyst(config, plan, text, settings.models.analyst, settings.keys)
+      const analysis = await runAnalyst(context, script, text, settings.models.analyst, settings.keys, setReportChars)
       setReport(analysis.data)
       setTotalCostUsd((c) => c + analysis.costUsd)
       setStep('report')
@@ -227,7 +229,13 @@ export default function App() {
             </aside>
           </div>
         )}
-        {step === 'setup' && <SetupForm onStart={handleStart} />}
+        {step === 'setup' && <SetupForm onStart={handleStart} onImport={(context, entries) => {
+          setConfig(context)
+          setPlan(null)
+          setTranscript(entries)
+          setTotalCostUsd(0)
+          void analyze(entries, context, null)
+        }} />}
 
         {step === 'preparing' && (
           <div className="flex flex-col items-center justify-center min-h-[55vh] gap-5">
@@ -243,6 +251,10 @@ export default function App() {
           <div className="flex flex-col items-center justify-center min-h-[55vh] gap-5">
             <Spinner className="w-14 h-14 text-emerald-500" />
             <h2 className="text-lg font-semibold text-slate-200 animate-pulse">{t.loading[loadingPhase]}</h2>
+            <p className="text-sm text-slate-300">{reportChars
+              ? reportChars.toLocaleString(lang) + (lang === 'pt-BR' ? ' caracteres recebidos' : ' characters received')
+              : lang === 'pt-BR' ? 'Relatórios detalhados podem levar alguns minutos. Mantenha esta aba aberta.' : 'Detailed reports may take a few minutes. Keep this tab open.'}</p>
+            <Button variant="secondary" onClick={copyTranscript}>{t.errors.copyTranscript}</Button>
             <p className="text-xs text-slate-500">
               {t.loading.accumulatedCost} {formatBrl(totalCostUsd, settings.usdToBrl)} {t.loading.estimated}
             </p>
@@ -264,6 +276,9 @@ export default function App() {
               {formatAppError(analysisError, lang, t.errors.analyzing)}
             </Card>
             <div className="flex flex-wrap gap-3 justify-center">
+              <p className="w-full text-sm text-slate-300">{lang === 'pt-BR'
+                ? 'Você pode trocar o analista nas configurações antes de tentar novamente. Uma nova solicitação pode consumir créditos. Antes de sair, copie a conversa para gerar o relatório pela tela inicial.'
+                : 'You can change the analyst in Settings before retrying. Another request may use credits. Copy the conversation before leaving to generate a report from the home screen.'}</p>
               <Button onClick={() => void analyze(transcript)}>{t.errors.retryReport}</Button>
               <Button variant="secondary" onClick={copyTranscript}>{t.errors.copyTranscript}</Button>
               <Button variant="ghost" onClick={handleRestart}>{t.errors.backStart}</Button>
