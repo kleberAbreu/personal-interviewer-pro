@@ -22,6 +22,7 @@ export type SpectatorPhase =
   | 'ended'
 
 export interface SpectatorOptions {
+  signal?: AbortSignal
   config: InterviewConfig
   keys: ApiKeys
   /** Modelo do entrevistador (Gemini Live). */
@@ -59,12 +60,34 @@ export async function startSpectatorSession(
   opts: SpectatorOptions,
   cb: SpectatorCallbacks,
 ): Promise<SpectatorSession> {
+  opts.signal?.throwIfAborted()
   const transcript: TranscriptEntry[] = []
   const tts = new TtsSpeaker()
+  const controller = new AbortController()
+  const { signal } = controller
   let voice: VoiceSession | null = null
   let stopped = false
   let ended = false
   let responding = false
+  let paused = false
+  let resumeTurn: (() => void) | undefined
+
+  function stop() {
+    if (stopped) return
+    opts.signal?.removeEventListener('abort', stop)
+    // Keep accepting the final synchronous transcript until the adapter stops.
+    ended = true
+    voice?.stop()
+    stopped = true
+    controller.abort()
+    tts.close()
+    resumeTurn?.()
+  }
+  opts.signal?.addEventListener('abort', stop, { once: true })
+
+  async function waitForResume() {
+    while (paused && !ended) await new Promise<void>(resolve => { resumeTurn = resolve })
+  }
 
   cb.onPhase('connecting')
 
@@ -81,11 +104,15 @@ export async function startSpectatorSession(
     if (!last || last.role !== 'interviewer') return
 
     responding = true
-    cb.onPhase('thinking')
     try {
-      const result = await runCandidateTurn(opts.config, transcript, opts.candidateRef, opts.keys)
+      await waitForResume()
+      if (ended) return
+      cb.onPhase('thinking')
+      const result = await runCandidateTurn(opts.config, transcript, opts.candidateRef, opts.keys, signal)
       if (stopped || ended) return
       cb.onCandidateCost(result.costUsd)
+      await waitForResume()
+      if (ended) return
       pushEntry('candidate', result.data)
 
       cb.onPhase('candidate-speaking')
@@ -94,17 +121,19 @@ export async function startSpectatorSession(
           model: opts.ttsModel,
           voiceName: opts.candidateVoice,
           text: result.data,
-        })
-        cb.onCandidateCost(ttsCostUsd(seconds, opts.ttsModel))
-      } catch (e) {
+        }, signal)
+        if (!ended) cb.onCandidateCost(ttsCostUsd(seconds, opts.ttsModel))
+      } catch {
         // TTS é só para os SEUS ouvidos: se falhar, a entrevista segue sem a voz.
-        console.warn('[spectator] TTS falhou; seguindo sem áudio da candidata:', e)
+        if (!ended) console.warn('[spectator] Candidate playback unavailable.')
       }
 
+      await waitForResume()
       if (stopped || ended) return
       voice?.sendText(result.data)
       cb.onPhase('interviewer-speaking')
     } catch (e) {
+      if (ended) return
       cb.onPhase('failed')
       cb.onError(e instanceof Error ? e.message : 'CANDIDATE_RESPONSE_FAILED')
     } finally {
@@ -113,6 +142,7 @@ export async function startSpectatorSession(
   }
 
   voice = await startVoiceSession(opts.interviewerRef, {
+    signal,
     model: opts.interviewerRef.model,
     voiceName: opts.config.voiceName,
     systemInstruction: opts.systemInstruction,
@@ -132,22 +162,35 @@ export async function startSpectatorSession(
       cb.onPhase('ended')
       cb.onEndRequested(delaySec)
     },
-    onError: (message) => { if (!stopped) cb.onError(message) },
-    onClose: () => { if (!stopped) cb.onClose() },
+    onError: (message) => {
+      if (ended) return
+      stop()
+      cb.onPhase('ended')
+      cb.onError(message)
+    },
+    onClose: () => { if (!ended) cb.onClose() },
+  }).catch(error => {
+    stop()
+    throw error
   })
+  if (stopped) {
+    voice.stop()
+    signal.throwIfAborted()
+  }
 
   return {
-    setPaused: (paused) => {
+    setPaused: (next) => {
+      paused = next
       voice?.setPaused(paused)
       if (paused) tts.pause()
-      else tts.resume()
+      else {
+        tts.resume()
+        resumeTurn?.()
+        resumeTurn = undefined
+      }
     },
     retryCandidate: () => { void respond() },
     getTranscript: () => [...transcript],
-    stop: () => {
-      stopped = true
-      tts.close()
-      voice?.stop()
-    },
+    stop,
   }
 }

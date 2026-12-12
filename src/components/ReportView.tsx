@@ -8,6 +8,7 @@ import { formatBrl } from '../services/cost'
 import { useSettings } from '../store'
 import type { ReportData, TranscriptEntry } from '../types'
 import { Badge, Button, Card, SectionTitle } from './ui'
+import TranscriptActions from './TranscriptActions'
 
 interface Props {
   data: ReportData
@@ -196,29 +197,28 @@ export default function ReportView({ data, transcript, totalCostUsd, candidateLa
             {data.question_level_feedback.map((q, i) => (
               <div key={i} className="py-3">
                 <button
+                  aria-expanded={openQuestion === i}
                   className="w-full flex items-center justify-between text-left text-sm font-medium text-slate-200 hover:text-emerald-400"
                   onClick={() => setOpenQuestion(openQuestion === i ? null : i)}
                 >
                   {q.question_summary}
                   <ChevronDown className={`w-4 h-4 transition-transform ${openQuestion === i ? 'rotate-180' : ''}`} />
                 </button>
-                {openQuestion === i && (
-                  <div className="mt-3 space-y-2 text-xs">
-                    {q.issues_detected.length > 0 && (
-                      <ul className="space-y-1 text-amber-300/80">
-                        {q.issues_detected.map((iss, j) => <li key={j}>⚠ {iss}</li>)}
-                      </ul>
-                    )}
-                    {q.example_improved_answer && (
-                      <div className="p-3 rounded-xl bg-emerald-500/5 border border-emerald-500/20 text-emerald-200/90">
-                        <div className="flex items-center gap-1.5 font-semibold mb-1">
-                          <Lightbulb className="w-3.5 h-3.5" /> {t.improvedAnswer}
-                        </div>
-                        {q.example_improved_answer}
+                <div className={`mt-3 space-y-2 text-xs ${openQuestion === i ? '' : 'hidden print:block'}`}>
+                  {q.issues_detected.length > 0 && (
+                    <ul className="space-y-1 text-amber-300/80">
+                      {q.issues_detected.map((iss, j) => <li key={j}>⚠ {iss}</li>)}
+                    </ul>
+                  )}
+                  {q.example_improved_answer && (
+                    <div className="p-3 rounded-xl bg-emerald-500/5 border border-emerald-500/20 text-emerald-200/90">
+                      <div className="flex items-center gap-1.5 font-semibold mb-1">
+                        <Lightbulb className="w-3.5 h-3.5" /> {t.improvedAnswer}
                       </div>
-                    )}
-                  </div>
-                )}
+                      {q.example_improved_answer}
+                    </div>
+                  )}
+                </div>
               </div>
             ))}
           </div>
@@ -245,6 +245,7 @@ export default function ReportView({ data, transcript, totalCostUsd, candidateLa
       {/* Transcrição */}
       <Card className="p-5 no-print">
         <button
+          aria-expanded={showTranscript}
           className="w-full flex items-center justify-between text-sm font-semibold text-slate-300"
           onClick={() => setShowTranscript(!showTranscript)}
         >
@@ -252,7 +253,7 @@ export default function ReportView({ data, transcript, totalCostUsd, candidateLa
           <ChevronDown className={`w-4 h-4 transition-transform ${showTranscript ? 'rotate-180' : ''}`} />
         </button>
         {showTranscript && (
-          <div className="mt-4 max-h-80 overflow-y-auto space-y-2 text-xs font-mono">
+          <div className="mt-4 max-h-80 overflow-y-auto space-y-2 text-xs font-mono whitespace-pre-wrap">
             {transcript.map((entry, i) => (
               <p key={i} className={entry.role === 'candidate' ? 'text-emerald-300/90' : 'text-slate-400'}>
                 <strong>{entry.role === 'candidate' ? candidateLabel ?? reportCopy[uiLanguage].you : reportCopy[uiLanguage].interviewer}:</strong> {entry.text}
@@ -260,6 +261,7 @@ export default function ReportView({ data, transcript, totalCostUsd, candidateLa
             ))}
           </div>
         )}
+        <div className="mt-4"><TranscriptActions entries={transcript} ai={!!candidateLabel} /></div>
       </Card>
     </div>
   )

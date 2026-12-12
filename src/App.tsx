@@ -1,7 +1,9 @@
 import { publicAccess, visitorKeys } from './publicAccess'
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { AudioLines, BookOpen, BrainCircuit, CheckCircle2, Languages, Settings, ShieldCheck } from 'lucide-react'
 import { runAnalyst, runPlanner, runResearcher } from './agents/agents'
+import { validateBrief, validatePlan } from './lib/agentOutput'
+import TranscriptActions from './components/TranscriptActions'
 import { writePreset } from './lib/presets'
 import type { Preset } from './lib/presets'
 import SetupForm from './components/SetupForm'
@@ -34,6 +36,7 @@ export default function App() {
   const hasVisitorKey = visitorKeys(s => Boolean(s.openai))
   const lang = settings.uiLanguage
   const t = appCopy[lang]
+  useEffect(() => { document.documentElement.lang = lang }, [lang])
   const [step, setStep] = useState<AppStep>('setup')
   const [showSettings, setShowSettings] = useState(false)
   const [showManual, setShowManual] = useState(false)
@@ -72,6 +75,8 @@ export default function App() {
       if (providers.has('openrouter') && !settings.keys.openrouter.trim()) throw new Error('MISSING_API_KEY:OpenRouter')
 
       if (saved) {
+        validateBrief(saved.brief)
+        validatePlan(saved.plan)
         setBrief(saved.brief)
         setPlan(saved.plan)
         setStep('ready')
@@ -112,10 +117,7 @@ export default function App() {
     setLoadingPhase('analyst')
     try {
       if (!context) throw new Error('SESSION_STATE_LOST')
-      const text = finalTranscript
-        .map((entry) => `${entry.role === 'candidate' ? t.transcriptRoles.candidate : t.transcriptRoles.interviewer}: ${entry.text}`)
-        .join('\n')
-      const analysis = await runAnalyst(context, script, text, settings.models.analyst, settings.keys, setReportChars)
+      const analysis = await runAnalyst(context, script, finalTranscript, settings.models.analyst, settings.keys, setReportChars)
       setReport(analysis.data)
       setTotalCostUsd((c) => c + analysis.costUsd)
       setStep('report')
@@ -123,13 +125,6 @@ export default function App() {
       // NÃO descarta a entrevista: mantém a transcrição e permite re-tentar.
       setAnalysisError(e)
     }
-  }
-
-  const copyTranscript = () => {
-    const text = transcript
-      .map((entry) => `${entry.role === 'candidate' ? t.transcriptRoles.you : t.transcriptRoles.interviewer}: ${entry.text}`)
-      .join('\n')
-    void navigator.clipboard?.writeText(text)
   }
 
   const handleRestart = () => {
@@ -254,7 +249,7 @@ export default function App() {
             <p className="text-sm text-slate-300">{reportChars
               ? reportChars.toLocaleString(lang) + (lang === 'pt-BR' ? ' caracteres recebidos' : ' characters received')
               : lang === 'pt-BR' ? 'Relatórios detalhados podem levar alguns minutos. Mantenha esta aba aberta.' : 'Detailed reports may take a few minutes. Keep this tab open.'}</p>
-            <Button variant="secondary" onClick={copyTranscript}>{t.errors.copyTranscript}</Button>
+            <TranscriptActions entries={transcript} ai={config?.candidateMode === 'ai'} />
             <p className="text-xs text-slate-500">
               {t.loading.accumulatedCost} {formatBrl(totalCostUsd, settings.usdToBrl)} {t.loading.estimated}
             </p>
@@ -280,7 +275,7 @@ export default function App() {
                 ? 'Você pode trocar o analista nas configurações antes de tentar novamente. Uma nova solicitação pode consumir créditos. Antes de sair, copie a conversa para gerar o relatório pela tela inicial.'
                 : 'You can change the analyst in Settings before retrying. Another request may use credits. Copy the conversation before leaving to generate a report from the home screen.'}</p>
               <Button onClick={() => void analyze(transcript)}>{t.errors.retryReport}</Button>
-              <Button variant="secondary" onClick={copyTranscript}>{t.errors.copyTranscript}</Button>
+              <TranscriptActions entries={transcript} ai={config?.candidateMode === 'ai'} />
               <Button variant="ghost" onClick={handleRestart}>{t.errors.backStart}</Button>
             </div>
           </div>
@@ -321,6 +316,7 @@ export default function App() {
             <Button onClick={() => setStep('interview')} className="px-10 py-4 text-lg rounded-full">
               {t.ready.start}
             </Button>
+            <div><Button variant="ghost" onClick={handleRestart}>{t.errors.backStart}</Button></div>
           </div>
         )}
 

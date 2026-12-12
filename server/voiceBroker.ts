@@ -5,6 +5,14 @@ import { dirname, resolve } from 'node:path'
 import { CANDIDATE_TTS_MODELS, CATALOG, GEMINI_VOICES, voicesForModel } from '../src/config/models'
 
 const MAX_BODY_BYTES = 8_192
+const MAX_TTS_LENGTH = 8_000
+
+export function requestByteLimit(path: string) {
+  if (path === '/api/text/openai') return 1_000_000
+  // A single UTF-16 unit can take up to six bytes when JSON escaped.
+  if (path === '/api/voice/gemini/tts') return MAX_TTS_LENGTH * 6 + 1024
+  return MAX_BODY_BYTES
+}
 const OPENAI_MODELS = new Set(
   CATALOG.filter((model) => model.provider === 'openai' && model.voice).map((model) => model.id),
 )
@@ -155,7 +163,7 @@ export function validateGeminiTtsRequest(value: unknown): { model: string; voice
   if (typeof body.voiceName !== 'string' || !GEMINI_TTS_VOICES.has(body.voiceName)) {
     throw new Error('Unsupported Gemini TTS voice.')
   }
-  if (typeof body.text !== 'string' || !body.text.trim() || body.text.length > 8_000) {
+  if (typeof body.text !== 'string' || !body.text.trim() || body.text.length > MAX_TTS_LENGTH) {
     throw new Error('TTS text must contain between 1 and 8000 characters.')
   }
   return { model: body.model, voiceName: body.voiceName, text: body.text.trim() }
@@ -332,7 +340,7 @@ export function createVoiceBroker(
         return
       }
       if (request.method === 'POST' && path === '/api/text/openai') {
-        sendJson(response, 200, await openAiText(env.OPENAI_API_KEY, await readJson(request, 1_000_000)))
+        sendJson(response, 200, await openAiText(env.OPENAI_API_KEY, await readJson(request, requestByteLimit(path))))
         return
       }
       if (request.method === 'GET' && path === '/api/voice/status') {
@@ -352,7 +360,7 @@ export function createVoiceBroker(
         return
       }
       if (request.method === 'POST' && path === '/api/voice/gemini/tts') {
-        sendJson(response, 200, await createGeminiSpeech(env, await readJson(request)))
+        sendJson(response, 200, await createGeminiSpeech(env, await readJson(request, requestByteLimit(path))))
         return
       }
       sendJson(response, 404, { error: 'Voice broker endpoint not found.' })

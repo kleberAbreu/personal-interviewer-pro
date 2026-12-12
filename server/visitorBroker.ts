@@ -1,6 +1,6 @@
 import { createServer } from 'node:http'
 import { openAiText } from './openaiText'
-import { createGeminiSpeech, createGeminiToken, createOpenAiSecret, readJson, sendJson } from './voiceBroker'
+import { createGeminiSpeech, createGeminiToken, createOpenAiSecret, readJson, requestByteLimit, sendJson } from './voiceBroker'
 
 // Deliberately independent of the private broker, dotenv, files and shared sessions.
 // The only credential in scope belongs to this request.
@@ -25,7 +25,7 @@ export function createVisitorBroker() {
     const key = /^Bearer ([A-Za-z0-9._-]{20,512})$/.exec(req.headers.authorization ?? '')?.[1]
     if (!key) return sendJson(res, 401, { error: 'Use your own provider API key.' })
     try {
-      const data = await readJson(req, path === '/api/text/openai' ? 1_000_000 : 8192)
+      const data = await readJson(req, requestByteLimit(path))
       sendJson(res, 200, await action(key, data))
     } catch {
       // Never echo provider responses, request headers, or raw exceptions on this surface.

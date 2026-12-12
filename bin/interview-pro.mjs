@@ -4,7 +4,7 @@ import { access, readFile, stat } from 'node:fs/promises'
 import { createServer, request as httpRequest } from 'node:http'
 import { dirname, extname, isAbsolute, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { spawn } from 'node:child_process'
+import { fork, spawn } from 'node:child_process'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const projectRoot = resolve(__dirname, '..')
@@ -16,6 +16,11 @@ const mimeTypes = {
   '.html': 'text/html; charset=utf-8',
   '.ico': 'image/x-icon',
   '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.wasm': 'application/wasm',
+  '.jpg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.ttf': 'font/ttf',
   '.json': 'application/json; charset=utf-8',
   '.map': 'application/json; charset=utf-8',
   '.png': 'image/png',
@@ -118,6 +123,7 @@ async function resolveRequestPath(req) {
       return { status: 200, filePath }
     }
   } catch {
+    if (extname(filePath)) return { status: 404 }
     return { status: 200, filePath: resolve(distDir, 'index.html') }
   }
 
@@ -158,7 +164,13 @@ function createAppServer(brokerPort) {
       return
     }
 
-    const result = await resolveRequestPath(req)
+    let result
+    try {
+      result = await resolveRequestPath(req)
+    } catch {
+      writeError(res, 400, 'Invalid path')
+      return
+    }
 
     if (result.status !== 200 || !result.filePath) {
       writeError(res, result.status, result.status === 403 ? 'Forbidden' : 'Not found')
@@ -178,7 +190,7 @@ function createAppServer(brokerPort) {
       return
     }
 
-    createReadStream(result.filePath).pipe(res)
+    createReadStream(result.filePath).on('error', () => res.destroy()).pipe(res)
   })
 }
 
@@ -221,14 +233,30 @@ async function startServer(host, preferredPort, brokerPort) {
 
 async function startBroker() {
   const brokerPort = Number(process.env.VOICE_BROKER_PORT || 8787)
-  const tsxPath = resolve(projectRoot, 'node_modules', '.bin', process.platform === 'win32' ? 'tsx.cmd' : 'tsx')
-  const child = spawn(tsxPath, ['server/index.ts'], {
+  const child = fork(resolve(projectRoot, 'server/index.ts'), {
+    execArgv: ['--import', 'tsx'],
     cwd: projectRoot,
     env: { ...process.env, VOICE_BROKER_PORT: String(brokerPort) },
-    stdio: 'inherit',
   })
-  await new Promise((resolveWait) => setTimeout(resolveWait, 400))
-  if (child.exitCode !== null) throw new Error('The local voice broker could not start.')
+  // Only this child can confirm readiness, including when the port is occupied.
+  await new Promise((resolveReady, reject) => {
+    const timer = setTimeout(() => {
+      child.kill('SIGTERM')
+      reject(new Error('The local voice broker took too long to start.'))
+    }, 30000)
+    const failed = () => {
+      clearTimeout(timer)
+      reject(new Error(`The local voice broker could not start on port ${brokerPort}.`))
+    }
+    child.once('error', failed)
+    child.once('exit', failed)
+    child.on('message', message => {
+      if (message !== 'broker-ready') return
+      clearTimeout(timer)
+      child.off('exit', failed)
+      resolveReady()
+    })
+  })
   return { child, brokerPort }
 }
 
@@ -274,7 +302,13 @@ async function main() {
     throw error
   }
   const { server, port } = serverInfo
-  const url = `http://${options.host}:${port}`
+  broker.once('exit', () => {
+    if (!broker.killed) {
+      console.error('The voice broker stopped. Closing the local app.')
+      server.close(() => process.exit(1))
+    }
+  })
+  const url = `http://${options.host === '::1' ? '[::1]' : options.host}:${port}`
 
   console.log(`Personal Interviewer Pro is running at ${url}`)
   console.log('Press Ctrl+C to stop.')

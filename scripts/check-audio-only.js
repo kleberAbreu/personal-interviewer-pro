@@ -28,7 +28,7 @@ async (page) => {
     if (url.origin !== origin) return route.abort()
     if (url.pathname === '/api/voice/status') return route.fulfill({ json: { openai: true, gemini: true } })
     if (url.pathname === '/api/text/openai') {
-      if (calls === 2 && !route.request().postData().includes(question)) return route.abort()
+      if (calls === 2 && ![question, answer].every(line => route.request().postData().includes(line))) return route.abort()
       const content = JSON.stringify(responses[calls++])
       return route.fulfill({ json: { choices: [{ message: { content } }] } })
     }
@@ -40,14 +40,16 @@ async (page) => {
           cb.onOpen()
           cb.onTurnPhase("speaking")
           cb.onTranscript('interviewer', ${JSON.stringify(question)})
-          cb.onTranscript('candidate', ${JSON.stringify(answer)})
-          return {...session, interruptInterviewer(){cb.onTurnPhase("listening")}, submitAnswer(){if(opts.turnMode!=="manual")throw Error("wrong mode");cb.onTurnPhase("waiting");return true}}
+          return {...session,
+            stop(){cb.onTranscript('candidate', ${JSON.stringify(answer)})},
+            interruptInterviewer(){cb.onTurnPhase("listening")},
+            submitAnswer(){if(opts.turnMode!=="manual")throw Error("wrong mode");cb.onTurnPhase("waiting");return true}
+          }
         }
         export async function startSpectatorSession(opts,cb) {
           cb.onPhase('interviewer-speaking')
           cb.onTranscript({role:'interviewer',text:${JSON.stringify(question)},at:Date.now()})
-          cb.onTranscript({role:'candidate',text:${JSON.stringify(answer)},at:Date.now()})
-          return session
+          return {...session, stop(){cb.onTranscript({role:'candidate',text:${JSON.stringify(answer)},at:Date.now()})}}
         }` })
     }
     return route.continue()
@@ -102,4 +104,5 @@ async (page) => {
     await page.getByText(question, { exact: false }).waitFor()
     if (calls !== 3) throw Error('Unexpected number of text requests')
   }
+  return 'Human and spectator sessions preserved the final answer and stayed audio-only.'
 }

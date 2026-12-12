@@ -144,6 +144,7 @@ export async function startGeminiLive(
   opts: VoiceSessionOptions,
   cb: VoiceCallbacks,
 ): Promise<VoiceSession> {
+  opts.signal?.throwIfAborted()
   const credential = await requestGeminiToken(opts.model, opts.durationMinutes)
   opts.signal?.throwIfAborted()
   if (Date.parse(credential.expiresAt) <= Date.now()) throw new Error('VOICE_CREDENTIAL_EXPIRED')
@@ -164,10 +165,8 @@ export async function startGeminiLive(
   let suppressNextClose = false
   let micStarted = false
   let session: Session | null = null
-  let connectingSession: Promise<Session> | null = null
   let resumeHandle: string | undefined
-  let pendingInterviewer = ''
-  let pendingCandidate = ''
+  const pending: Array<{ role: 'interviewer' | 'candidate'; text: string }> = []
   let fallbackInputTokens = 0
   let fallbackOutputTokens = 0
   let turnHadUsage = false
@@ -182,11 +181,18 @@ export async function startGeminiLive(
     turns?.drained()
   }
 
+  // Input transcription usually precedes the model's reply in a single turn.
+  // Preserve that order, including when the candidate interrupts the model.
+  const appendTranscript = (role: 'interviewer' | 'candidate', text: string) => {
+    if (!text) return
+    const last = pending.at(-1)
+    if (last?.role === role) last.text += text
+    else pending.push({ role, text })
+  }
   const flushTranscripts = () => {
-    if (pendingInterviewer.trim()) cb.onTranscript('interviewer', pendingInterviewer.trim())
-    if (pendingCandidate.trim()) cb.onTranscript('candidate', pendingCandidate.trim())
-    pendingInterviewer = ''
-    pendingCandidate = ''
+    for (const entry of pending.splice(0)) {
+      if (entry.text.trim()) cb.onTranscript(entry.role, entry.text.trim())
+    }
   }
 
   const flushFallbackUsage = () => {
@@ -240,7 +246,12 @@ export async function startGeminiLive(
       } catch {
         // A frame can be dropped while a resumable connection is being swapped.
       }
-    }).catch((error: unknown) => cb.onError(error instanceof Error ? error.message : 'Could not access the microphone'))
+    }).catch((error: unknown) => {
+      if (closed) return
+      stop()
+      cb.onError(error instanceof Error && error.name === 'NotAllowedError' ? 'VOICE_MIC_DENIED'
+        : error instanceof Error ? error.message : 'Could not access the microphone')
+    })
   }
 
   const reconnectAfterGoAway = (timeLeft?: string) => {
@@ -306,6 +317,7 @@ export async function startGeminiLive(
             kickoffSent = true
             currentPromise
               ?.then((activeSession) => {
+                if (closed) return
                 const text = opts.language === 'en-US'
                   ? 'The candidate has joined. Greet them and start the interview.'
                   : 'O candidato entrou. Cumprimente-o e inicie a entrevista.'
@@ -342,8 +354,8 @@ export async function startGeminiLive(
             playbackMicGuard.releaseAfterQueueDrains()
             cb.onAudioChunk?.(bytes)
           }
-          if (!skipTail) pendingInterviewer += parsed.interviewerTranscript
-          pendingCandidate += parsed.candidateTranscript
+          appendTranscript('candidate', parsed.candidateTranscript)
+          if (!skipTail) appendTranscript('interviewer', parsed.interviewerTranscript)
           if (parsed.usage) {
             turnHadUsage = true
             cb.onUsage(parsed.usage)
@@ -364,7 +376,10 @@ export async function startGeminiLive(
             console.debug('[voice] Gemini turn complete', { queuedAudioMs: Math.round(player.remainingSeconds() * 1000) })
             flushTranscripts()
             flushFallbackUsage()
-            cb.onTurnComplete?.()
+            if (cb.onTurnComplete && !endRequested && !parsed.endInterview && !parsed.interrupted &&
+                message.serverContent?.interactionStatus !== 'IN_PROGRESS') {
+              player.afterPlayback(cb.onTurnComplete)
+            }
             cb.onPlaybackEnd?.(player.remainingSeconds())
           }
           if (parsed.endInterview && !discarded && !endRequested) {
@@ -399,19 +414,18 @@ export async function startGeminiLive(
             }, resumeAttempts * 500)
             return
           }
-          turns?.close()
-          playbackMicGuard.close()
-          mic.stop()
           session = null
           if (!closed) {
-            if (!endRequested && event.reason) cb.onError(`Gemini closed the session (${event.code}).`)
+            if (!endRequested) {
+              stop()
+              cb.onError('GEMINI_CONNECTION_LOST')
+            }
             cb.onClose()
           }
         },
       },
     })
 
-    connectingSession = currentPromise
     const nextSession = await currentPromise
     if (closed) {
       try { nextSession.close() } catch { /* already closed */ }
@@ -421,14 +435,27 @@ export async function startGeminiLive(
     reconnecting = false
   }
 
-  try {
-    await connectSession()
-  } catch (error) {
+  function stop() {
+    if (closed) return
     closed = true
+    opts.signal?.removeEventListener('abort', stop)
+    if (reconnectTimer !== null) clearTimeout(reconnectTimer)
     playbackMicGuard.close()
+    flushTranscripts()
+    flushFallbackUsage()
     mic.stop()
     turns?.close()
     if (!opts.playback) player.close()
+    try { session?.close() } catch { /* already closed */ }
+    session = null
+  }
+
+  opts.signal?.addEventListener('abort', stop, { once: true })
+  try {
+    await connectSession()
+    opts.signal?.throwIfAborted()
+  } catch (error) {
+    stop()
     throw error
   }
 
@@ -464,18 +491,6 @@ export async function startGeminiLive(
         audio: { data: b64Encode(pcm16kBytes), mimeType: 'audio/pcm;rate=16000' },
       })
     },
-    stop: () => {
-      closed = true
-      if (reconnectTimer !== null) clearTimeout(reconnectTimer)
-      playbackMicGuard.close()
-      flushTranscripts()
-      flushFallbackUsage()
-      mic.stop()
-      turns?.close()
-      if (!opts.playback) player.close()
-      try { session?.close() } catch { /* already closed */ }
-      session = null
-      connectingSession?.then((activeSession) => activeSession.close()).catch(() => {})
-    },
+    stop,
   }
 }

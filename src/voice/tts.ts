@@ -45,8 +45,10 @@ export class TtsSpeaker {
    * somente quando a reprodução TERMINA — o orquestrador usa isso para só
    * liberar o próximo turno depois que a candidata acabou de falar.
    */
-  async speak(req: TtsRequest): Promise<number> {
+  async speak(req: TtsRequest, signal?: AbortSignal): Promise<number> {
+    const timeout = AbortSignal.timeout(65000)
     const response = await fetch(apiPath('/api/voice/gemini/tts'), {
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
       redirect: 'error',
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...visitorHeaders('gemini') },

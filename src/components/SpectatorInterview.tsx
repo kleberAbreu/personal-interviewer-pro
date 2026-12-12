@@ -4,12 +4,12 @@ import { AlertCircle, Clock, DollarSign, Pause, PhoneOff, Play, RefreshCw } from
 import { modelInfo } from '../config/models'
 import { buildInterviewerPrompt } from '../config/prompts'
 import { formatAppError, spectatorCopy } from '../i18n'
-import { addVoiceUsage, emptyVoiceUsage, formatBrl, voiceCostUsd } from '../services/cost'
+import { formatBrl, voiceCostUsd } from '../services/cost'
 import { useSettings, type SettingsState } from '../store'
 import type { CompanyBrief, InterviewConfig, InterviewPlan, ModelRef, TranscriptEntry, VoiceUsage } from '../types'
 import { getVoiceBrokerStatus } from '../voice/broker'
 import { startDualLiveSession } from '../voice/dualLive'
-import { startSpectatorSession, type SpectatorPhase, type SpectatorSession } from '../voice/spectator'
+import { startSpectatorSession, type SpectatorCallbacks, type SpectatorPhase, type SpectatorSession } from '../voice/spectator'
 import { Button, Card } from './ui'
 
 interface Props {
@@ -41,16 +41,15 @@ export default function SpectatorInterview({ config, brief, plan, previousCostUs
   const [sessionCost, setSessionCost] = useState(0)
 
   const sessionRef = useRef<SpectatorSession | null>(null)
+  const attemptRef = useRef<AbortController | null>(null)
   const transcriptRef = useRef<TranscriptEntry[]>([])
-  const voiceUsageRef = useRef<VoiceUsage>(emptyVoiceUsage())
-  const candidateCostRef = useRef(0)
+  const costRef = useRef(0)
   const finishedRef = useRef(false)
   const finishRef = useRef<() => void>(() => {})
 
   const interviewerRef = settings.models.interviewer
   const candidateRef = settings.models.candidate
   const engine = settings.candidateEngine
-  const activeInterviewerRef = useRef<ModelRef>(interviewerRef)
   const latestConnectRef = useRef<LatestConnectContext>({
     settings,
     config,
@@ -73,26 +72,28 @@ export default function SpectatorInterview({ config, brief, plan, previousCostUs
     }
   }, [settings, config, brief, plan, interviewerRef, candidateRef, engine])
 
-  const totalSessionCost = useCallback(() => {
-    return (
-      voiceCostUsd(activeInterviewerRef.current, voiceUsageRef.current) +
-      candidateCostRef.current
-    )
+  const stopAttempt = useCallback(() => {
+    sessionRef.current?.stop()
+    sessionRef.current = null
+    attemptRef.current?.abort()
   }, [])
 
   const finish = useCallback(() => {
     if (finishedRef.current) return
     finishedRef.current = true
-    sessionRef.current?.stop()
-    sessionRef.current = null
-    onFinish([...transcriptRef.current], totalSessionCost())
-  }, [onFinish, totalSessionCost])
+    stopAttempt()
+    onFinish([...transcriptRef.current], costRef.current)
+  }, [onFinish, stopAttempt])
 
   useEffect(() => {
     finishRef.current = finish
   }, [finish])
 
   const connect = useCallback(async () => {
+    stopAttempt()
+    const attempt = new AbortController()
+    attemptRef.current = attempt
+    const { signal } = attempt
     const latest = latestConnectRef.current
     const {
       settings: currentSettings,
@@ -107,16 +108,17 @@ export default function SpectatorInterview({ config, brief, plan, previousCostUs
     const messages = spectatorCopy[currentSettings.uiLanguage]
 
     setError(null)
+    setPaused(false)
     setPhase('connecting')
-    sessionRef.current?.stop()
 
     let brokerStatus
     try {
       brokerStatus = await getVoiceBrokerStatus()
     } catch {
-      setError(messages.brokerUnavailable)
+      if (!signal.aborted) setError(messages.brokerUnavailable)
       return
     }
+    if (signal.aborted) return
     if (!brokerStatus.gemini) {
       setError(messages.missingGemini)
       return
@@ -135,7 +137,6 @@ export default function SpectatorInterview({ config, brief, plan, previousCostUs
       return
     }
 
-    activeInterviewerRef.current = currentInterviewerRef
     const systemInstruction = buildInterviewerPrompt({
       template: currentSettings.interviewerTemplate,
       language: currentConfig.interviewLanguage,
@@ -148,6 +149,7 @@ export default function SpectatorInterview({ config, brief, plan, previousCostUs
     })
 
     const opts = {
+      signal,
       config: currentConfig,
       keys: currentSettings.keys,
       interviewerRef: currentInterviewerRef,
@@ -156,56 +158,56 @@ export default function SpectatorInterview({ config, brief, plan, previousCostUs
       ttsModel: currentSettings.candidateTtsModel,
       candidateVoice: currentSettings.candidateVoice,
     }
-    const callbacks = {
-      onPhase: setPhase,
+    const addCost = (usd: number) => {
+      if (signal.aborted) return
+      costRef.current += usd
+      setSessionCost(costRef.current)
+    }
+    const callbacks: SpectatorCallbacks = {
+      onPhase: next => { if (!signal.aborted) setPhase(next) },
       onTranscript: (entry: TranscriptEntry) => {
-        transcriptRef.current.push(entry)
+        if (!signal.aborted) transcriptRef.current.push(entry)
       },
-      onCandidateCost: (usd: number) => {
-        candidateCostRef.current += usd
-        setSessionCost(totalSessionCost())
-      },
-      onUsage: (delta: VoiceUsage) => {
-        voiceUsageRef.current = addVoiceUsage(voiceUsageRef.current, delta)
-        setSessionCost(totalSessionCost())
-      },
+      onCandidateCost: addCost,
+      onUsage: (delta: VoiceUsage) => addCost(voiceCostUsd(currentInterviewerRef, delta)),
       onEndRequested: (delaySec: number) => {
-        setTimeout(() => finishRef.current(), (delaySec + 1.5) * 1000)
+        setTimeout(() => { if (!signal.aborted) finishRef.current() }, (delaySec + 1.5) * 1000)
       },
       onError: (msg: string) => {
-        if (!finishedRef.current) setError(formatAppError(msg, currentSettings.uiLanguage, messages.connectFailed))
+        if (!signal.aborted && !finishedRef.current) setError(formatAppError(msg, currentSettings.uiLanguage, messages.connectFailed))
       },
       onClose: () => {},
     }
 
     try {
-      sessionRef.current = currentEngine === 'gemini-live'
+      const session = currentEngine === 'gemini-live'
         ? await startDualLiveSession(opts, callbacks)
         : await startSpectatorSession(opts, callbacks)
+      if (signal.aborted) session.stop()
+      else sessionRef.current = session
     } catch (e) {
-      setError(formatAppError(e, currentSettings.uiLanguage, messages.connectFailed))
+      if (!signal.aborted) setError(formatAppError(e, currentSettings.uiLanguage, messages.connectFailed))
     }
-  }, [totalSessionCost])
+  }, [stopAttempt])
 
   useEffect(() => {
     const id = window.setTimeout(() => void connect(), 0)
     return () => {
       window.clearTimeout(id)
-      sessionRef.current?.stop()
-      sessionRef.current = null
+      stopAttempt()
     }
-  }, [connect])
+  }, [connect, stopAttempt])
 
   // Timer com hard-stop: modo autônomo não pode rodar indefinidamente.
   useEffect(() => {
-    if (paused || phase === 'connecting' || phase === 'ended') return
+    if (error || paused || phase === 'connecting' || phase === 'ended') return
     if (timeLeft <= -300) {
       finish()
       return
     }
     const id = setInterval(() => setTimeLeft((t) => t - 1), 1000)
     return () => clearInterval(id)
-  }, [paused, phase, timeLeft, finish])
+  }, [error, paused, phase, timeLeft, finish])
 
   const togglePause = () => {
     const next = !paused
@@ -258,7 +260,7 @@ export default function SpectatorInterview({ config, brief, plan, previousCostUs
 
       {error && (
         <Card className="p-5 border-red-500/40 bg-red-950/30 max-w-md text-center space-y-3">
-          <div className="flex items-center justify-center gap-2 text-red-300 font-medium text-sm">
+          <div role="alert" className="flex items-center justify-center gap-2 text-red-300 font-medium text-sm">
             <AlertCircle className="w-5 h-5 shrink-0" />
             {error}
           </div>
@@ -272,6 +274,7 @@ export default function SpectatorInterview({ config, brief, plan, previousCostUs
                 <span className="flex items-center gap-2"><RefreshCw className="w-4 h-4" /> {t.reconnect}</span>
               </Button>
             )}
+            <Button variant="secondary" onClick={finish}>{t.finish}</Button>
           </div>
         </Card>
       )}

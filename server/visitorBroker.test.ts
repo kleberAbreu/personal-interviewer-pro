@@ -7,12 +7,12 @@ const server = createVisitorBroker()
 const first = 'visitor-one-test-only-12345'
 const second = 'visitor-two-test-only-67890'
 
-async function post(path: string, key = '', site = origin) {
+async function post(path: string, key = '', site = origin, data?: object) {
   const address = server.address()
   if (!address || typeof address === 'string') throw Error('Missing test listener')
   return transport('http://127.0.0.1:' + address.port + path, {
     method: 'POST', headers: { origin: site, 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
-    body: JSON.stringify({ model: 'gpt-6.2-sol', messages: [{ role: 'user', content: 'sample' }], max_tokens: 100 }),
+    body: JSON.stringify(data ?? { model: 'gpt-6.2-sol', messages: [{ role: 'user', content: 'sample' }], max_tokens: 100 }),
   })
 }
 
@@ -23,6 +23,21 @@ afterEach(() => {
 })
 
 describe('public visitor isolation', () => {
+  it('accepts accented speech at the character limit and still rejects longer text', async () => {
+    const provider = vi.fn(async () => Response.json({
+      candidates: [{ content: { parts: [{ inlineData: { data: 'AQI=' } }] } }],
+    }))
+    vi.stubGlobal('fetch', provider)
+    server.listen(0, '127.0.0.1')
+    await new Promise(resolve => server.once('listening', resolve))
+    const data = { model: 'gemini-3.8-flash-lite-tts', voiceName: 'Puck', text: 'ação'.repeat(2000) }
+    const send = () => post('/api/voice/gemini/tts', first, origin, data)
+    expect((await send()).status).toBe(200)
+    data.text += '!'
+    expect((await send()).status).toBe(400)
+    expect(provider).toHaveBeenCalledOnce()
+  })
+
   it('rejects every unkeyed action even with owner environment variables, and exposes no credential management', async () => {
     vi.stubEnv('OPENAI_API_KEY', 'private-test-value')
     vi.stubEnv('GEMINI_API_KEY', 'private-test-value')

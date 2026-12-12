@@ -43,21 +43,25 @@ export default function LiveInterview({ config, brief, plan, previousCostUsd, on
   const voiceUsageRef = useRef(emptyVoiceUsage())
   const finishedRef = useRef(false)
 
-  const interviewerRef = settings.models.interviewer
+  const [interviewerRef] = useState(settings.models.interviewer)
+
+  const stopAttempt = useCallback(() => {
+    // Gemini delivers pending text and usage synchronously in stop().
+    sessionRef.current?.stop()
+    sessionRef.current = null
+    attemptRef.current?.abort()
+  }, [])
 
   const finish = useCallback(() => {
     if (finishedRef.current) return
     finishedRef.current = true
-    attemptRef.current?.abort()
-    sessionRef.current?.stop()
-    sessionRef.current = null
+    stopAttempt()
     const cost = voiceCostUsd(interviewerRef, voiceUsageRef.current)
     onFinish([...transcriptRef.current], cost)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [onFinish])
+  }, [onFinish, interviewerRef, stopAttempt])
 
   const connect = useCallback(async () => {
-    attemptRef.current?.abort()
+    stopAttempt()
     const attempt = new AbortController()
     attemptRef.current = attempt
     setPaused(false)
@@ -67,7 +71,6 @@ export default function LiveInterview({ config, brief, plan, previousCostUsd, on
     setMuted(false)
     setError(null)
     setConnected(false)
-    sessionRef.current?.stop()
 
     const systemInstruction = buildInterviewerPrompt({
       template: settings.interviewerTemplate,
@@ -139,11 +142,9 @@ export default function LiveInterview({ config, brief, plan, previousCostUsd, on
     const id = window.setTimeout(() => void connect(), 0)
     return () => {
       window.clearTimeout(id)
-      attemptRef.current?.abort()
-      sessionRef.current?.stop()
-      sessionRef.current = null
+      stopAttempt()
     }
-  }, [connect])
+  }, [connect, stopAttempt])
 
   // Timer (permite até 5 min de overtime) — congela durante a pausa
   useEffect(() => {
@@ -220,6 +221,7 @@ export default function LiveInterview({ config, brief, plan, previousCostUsd, on
           <Button variant="danger" onClick={() => void connect()}>
             <span className="flex items-center gap-2"><RefreshCw className="w-4 h-4" /> {t.retry}</span>
           </Button>
+          <Button variant="secondary" onClick={finish}>{t.end}</Button>
         </Card>
       )}
 

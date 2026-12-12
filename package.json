@@ -13,6 +13,7 @@
     "build": "tsc -b && vite build",
     "build:visitor": "tsc -b && vite build --mode visitor --base /interviwerpro/ --outDir dist-visitor",
     "lint": "eslint .",
+    "verify": "npm run lint && npm test && bash scripts/check-installer.sh && npm run build && npm run build:visitor && npm audit",
     "test": "vitest run",
     "test:watch": "vitest",
     "preview": "vite preview",

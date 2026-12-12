@@ -32,6 +32,7 @@ export async function runCandidateTurn(
   transcript: TranscriptEntry[],
   ref: ModelRef,
   keys: ApiKeys,
+  signal?: AbortSignal,
 ): Promise<AgentResult<string>> {
   const messages = transcriptToChatTurns(transcript)
   if (messages.length === 0 || messages[messages.length - 1].role !== 'user') {
@@ -39,6 +40,7 @@ export async function runCandidateTurn(
   }
 
   const result = await chatText({
+    signal,
     ref,
     keys,
     system: candidatePrompt({
