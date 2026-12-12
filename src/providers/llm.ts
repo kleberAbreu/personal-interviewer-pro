@@ -29,6 +29,7 @@ export interface ChatTurn {
 }
 
 export interface ChatTextParams {
+  signal?: AbortSignal
   ref: ModelRef
   keys: ApiKeys
   system: string
@@ -62,7 +63,7 @@ interface CompletionBody {
   response_format?: { type: 'json_object' }
 }
 
-async function completions(ref: ModelRef, keys: ApiKeys, body: CompletionBody, progress?: (chars: number) => void): Promise<ChatResult> {
+async function completions(ref: ModelRef, keys: ApiKeys, body: CompletionBody, progress?: (chars: number) => void, signal?: AbortSignal): Promise<ChatResult> {
   const direct = ref.provider === 'openai'
   if (!direct && ref.provider !== 'openrouter') throw new Error('Unsupported text provider.')
   const headers: Record<string, string> = { 'Content-Type': 'application/json' }
@@ -72,9 +73,10 @@ async function completions(ref: ModelRef, keys: ApiKeys, body: CompletionBody, p
     headers['X-Title'] = APP_TITLE
   }
   const stream = !direct && !!progress
+  const timeout = AbortSignal.timeout(direct ? 255000 : stream ? 600000 : 120000)
   const res = await fetch(direct ? apiPath('/api/text/openai') : `${OPENROUTER_BASE_URL}/chat/completions`, {
     redirect: 'error',
-    signal: AbortSignal.timeout(direct ? 255000 : stream ? 600000 : 120000),
+    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     method: 'POST',
     headers: direct ? { ...headers, ...visitorHeaders('openai') } : headers,
     body: JSON.stringify(stream ? { ...body, stream: true } : body),
@@ -116,5 +118,5 @@ export async function chatText(p: ChatTextParams): Promise<ChatResult> {
     model: p.ref.model,
     messages: [{ role: 'system', content: p.system }, ...p.messages],
     max_tokens: p.maxTokens ?? 2000,
-  })
+  }, undefined, p.signal)
 }

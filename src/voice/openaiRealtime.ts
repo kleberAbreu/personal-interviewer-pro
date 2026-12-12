@@ -208,7 +208,9 @@ export async function startOpenAiRealtime(opts: VoiceSessionOptions, cb: VoiceCa
           break
         }
         if (Array.isArray(response.output) && response.output.some(item => asObject(item).name === 'end_interview')) finishInterview()
-        if (response.status !== 'cancelled') cb.onTurnComplete?.()
+        if (response.status !== 'cancelled' && !endRequested && cb.onTurnComplete) {
+          player.afterPlayback(cb.onTurnComplete)
+        }
         break
       }
       case 'error':

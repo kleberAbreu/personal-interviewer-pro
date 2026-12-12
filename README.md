@@ -85,7 +85,9 @@ interview-pro
 
 The default installation lives at `~/.local/share/personal-interviewer-pro`.
 Add the selected keys through **Settings -> API keys** before starting an
-interview.
+interview. Upgrades fast-forward the installed branch and keep local files.
+If the installation has local edits or commits, save them and reconcile the
+branch first, or choose another directory with `INTERVIEW_PRO_HOME`.
 
 ## Spectator Mode
 
@@ -119,10 +121,15 @@ src/voice/          Gemini Live, OpenAI Realtime, TTS, and spectator adapters
 
 ## Quality Checks
 
+Run `npm run verify` on macOS or Linux for all local checks, both builds and
+the full dependency audit. To run individual checks, use the commands below.
+
 ```bash
 npm run lint
 npm test
+bash scripts/check-installer.sh
 npm run build
+npm run build:visitor
 npm audit --omit=dev
 ```
 
@@ -149,6 +156,11 @@ Run the Playwright callback in `scripts/check-audio-only.js` against a fresh
 English-language browser context on local Vite. It mocks the providers and checks
 that questions stay out of preparation, live and paused screens in both modes,
 then verifies that the analyst and final transcript receive the conversation.
+
+Use a separate fresh context for each of `scripts/check-presets.js` and
+`scripts/check-report-recovery.js`. These callbacks check plan reuse and
+recovery from malformed reports, blocked clipboard access, transcript download
+and printing. All three browser checks use synthetic data and mock providers.
 
 ## Public visitor deployment
 

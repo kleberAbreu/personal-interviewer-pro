@@ -8,4 +8,5 @@ const port = Number(process.env.VOICE_BROKER_PORT ?? 8787)
 
 createVoiceBroker().listen(port, host, () => {
   console.info(`[voice-broker] listening on http://${host}:${port}`)
+  process.send?.('broker-ready')
 })

@@ -226,7 +226,7 @@ const MANUAL_COPY: Record<UiLanguage, ManualCopy> = {
         'Competency breakdown, question-level feedback, and a two-week practice plan.',
       ],
       actions: 'You can print or save the report as PDF and then start a new interview.',
-      safety: 'If report generation fails, the transcript is kept so you can retry or copy it.',
+      safety: 'Copy or download the transcript while the report is being generated or from the completed report. If generation fails, you can retry from the same tab. Printing includes all question feedback and omits the full transcript.',
     },
     advanced: {
       title: 'Advanced settings',
@@ -375,7 +375,7 @@ const MANUAL_COPY: Record<UiLanguage, ManualCopy> = {
         'Competencias, feedback por pergunta e plano de treino de duas semanas.',
       ],
       actions: 'Voce pode imprimir ou salvar em PDF e iniciar uma nova entrevista.',
-      safety: 'Se a geracao falhar, a transcricao fica preservada para tentar de novo ou copiar.',
+      safety: 'Copie ou baixe a transcrição durante a análise ou no relatório final. Se a análise falhar, você pode tentar de novo na mesma aba. A impressão inclui o feedback de todas as perguntas e omite a transcrição completa.',
     },
     advanced: {
       title: 'Ajustes avancados',

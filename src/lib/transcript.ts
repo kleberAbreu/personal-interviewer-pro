@@ -13,3 +13,12 @@ export function parseTranscript(raw: string): TranscriptEntry[] {
   }
   return turns.map(turn => ({ ...turn, text: turn.text.trim() })).filter(turn => turn.text)
 }
+
+export function formatTranscript(entries: TranscriptEntry[], roles: { candidate: string; interviewer: string }) {
+  return entries.map(entry => roles[entry.role] + ': ' + entry.text).join('\n')
+}
+
+export function hasInterviewEvidence(entries: TranscriptEntry[]) {
+  return entries.some(entry => entry.role === 'candidate' && entry.text.trim())
+    && entries.reduce((length, entry) => length + entry.text.trim().length, 0) >= 80
+}

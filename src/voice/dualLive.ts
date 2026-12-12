@@ -20,13 +20,57 @@ export async function startDualLiveSession(
   opts: SpectatorOptions,
   cb: SpectatorCallbacks,
 ): Promise<SpectatorSession> {
+  opts.signal?.throwIfAborted()
   const transcript: TranscriptEntry[] = []
   let interviewer: VoiceSession | null = null
   let candidate: VoiceSession | null = null
   let stopped = false
   let ended = false
+  let paused = false
+  const queued: Array<{ target: VoiceSession; bytes: Uint8Array }> = []
+  const controller = new AbortController()
+  const { signal } = controller
+
+  function stop() {
+    if (stopped) return
+    ended = true
+    queued.length = 0
+    opts.signal?.removeEventListener('abort', stop)
+    interviewer?.stop()
+    candidate?.stop()
+    stopped = true
+    controller.abort()
+  }
+  function fail(message: string) {
+    if (ended) return
+    stop()
+    cb.onError(message)
+  }
+  opts.signal?.addEventListener('abort', stop, { once: true })
+
+  async function connect(...args: Parameters<typeof startGeminiLive>) {
+    try {
+      const session = await startGeminiLive(...args)
+      if (stopped) {
+        session.stop()
+        signal.throwIfAborted()
+      }
+      return session
+    } catch (error) {
+      stop()
+      throw error
+    }
+  }
 
   cb.onPhase('connecting')
+
+  // Suspending the local players alone would let both providers keep talking.
+  function relay(target: VoiceSession | null, audio: Uint8Array) {
+    if (!target || ended) return
+    const bytes = resamplePcm16(audio, 24000, 16000)
+    if (paused) queued.push({ target, bytes })
+    else target.sendAudio(bytes)
+  }
 
   // Quem emitiu áudio por último está "falando".
   const markSpeaking = (who: 'interviewer-speaking' | 'candidate-speaking') => {
@@ -45,7 +89,8 @@ export async function startDualLiveSession(
 
   // Sessão da CANDIDATA: sem kickoff, sem tool de encerramento, sem microfone.
   // Ignoramos as transcrições dela (a sessão do entrevistador cobre os dois lados).
-  candidate = await startGeminiLive({
+  candidate = await connect({
+    signal,
     model: opts.interviewerRef.model,
     voiceName: opts.candidateVoice,
     systemInstruction: candidateSystem,
@@ -61,18 +106,20 @@ export async function startDualLiveSession(
     onAudioLevel: () => {},
     onTranscript: () => {},
     onAudioChunk: (bytes) => {
+      if (ended) return
       markSpeaking('candidate-speaking')
       // Voz da candidata vira input de áudio do entrevistador.
-      interviewer?.sendAudio(resamplePcm16(bytes, 24000, 16000))
+      relay(interviewer, bytes)
     },
     onUsage: cb.onUsage,
     onEndRequested: () => {},
-    onError: (msg) => { if (!stopped && !ended) cb.onError(`[candidata] ${msg}`) },
-    onClose: () => { if (!stopped && !ended) cb.onError('A sessão de voz da candidata foi encerrada.') },
+    onError: fail,
+    onClose: () => fail('GEMINI_CONNECTION_LOST'),
   })
 
   // Sessão do ENTREVISTADOR: idêntica ao modo normal, mas sem microfone.
-  interviewer = await startGeminiLive({
+  interviewer = await connect({
+    signal,
     model: opts.interviewerRef.model,
     voiceName: opts.config.voiceName,
     systemInstruction: opts.systemInstruction,
@@ -91,9 +138,10 @@ export async function startDualLiveSession(
       cb.onTranscript(entry)
     },
     onAudioChunk: (bytes) => {
+      if (ended) return
       markSpeaking('interviewer-speaking')
       // Voz do entrevistador vira input de áudio da candidata.
-      candidate?.sendAudio(resamplePcm16(bytes, 24000, 16000))
+      relay(candidate, bytes)
     },
     onUsage: cb.onUsage,
     onEndRequested: (delaySec) => {
@@ -101,22 +149,21 @@ export async function startDualLiveSession(
       cb.onPhase('ended')
       cb.onEndRequested(delaySec)
     },
-    onError: (msg) => { if (!stopped) cb.onError(msg) },
-    onClose: () => { if (!stopped) cb.onClose() },
+    onError: fail,
+    onClose: () => fail('GEMINI_CONNECTION_LOST'),
   })
 
   return {
-    setPaused: (paused) => {
+    setPaused: (next) => {
+      if (ended || paused === next) return
+      paused = next
       interviewer?.setPaused(paused)
       candidate?.setPaused(paused)
+      if (!paused) for (const { target, bytes } of queued.splice(0)) target.sendAudio(bytes)
     },
     // Dual-live não tem turno discreto para re-tentar; a conversa é contínua.
     retryCandidate: () => {},
     getTranscript: () => [...transcript],
-    stop: () => {
-      stopped = true
-      candidate?.stop()
-      interviewer?.stop()
-    },
+    stop,
   }
 }

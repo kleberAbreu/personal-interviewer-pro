@@ -20,11 +20,8 @@ require_command() {
   command -v "$1" >/dev/null 2>&1 || fail "Required command not found: $1"
 }
 
-require_node_20() {
+require_supported_node() {
   require_command node
-
-  local major
-  major="$(node -p "Number(process.versions.node.split('.')[0])")"
 
   if ! node -e "const [a,b]=process.versions.node.split('.').map(Number);process.exit(a>22||(a===22&&b>=12)?0:1)"; then
     fail "Node.js 22.12+ is required. Current version: $(node --version)"
@@ -39,15 +36,19 @@ install_or_update_repo() {
     origin_url="$(git -C "$INSTALL_DIR" remote get-url origin 2>/dev/null || true)"
 
     if [ "$origin_url" != "$REPO_URL" ]; then
-      fail "$INSTALL_DIR already contains a different Git repository: $origin_url"
+      fail "$INSTALL_DIR already contains a different Git repository."
     fi
 
     log "Updating Personal Interviewer Pro in $INSTALL_DIR"
-    git -C "$INSTALL_DIR" fetch --depth=1 origin "$BRANCH"
-    git -C "$INSTALL_DIR" checkout -B "$BRANCH" "origin/$BRANCH"
-    git -C "$INSTALL_DIR" reset --hard "origin/$BRANCH"
-    # Keep ignored local configuration such as .env.local during upgrades.
-    git -C "$INSTALL_DIR" clean -fd
+    if [ "$(git -C "$INSTALL_DIR" branch --show-current)" != "$BRANCH" ]; then
+      fail "Switch to $BRANCH or choose another INTERVIEW_PRO_HOME."
+    fi
+    git -C "$INSTALL_DIR" diff --quiet HEAD -- || fail "Save your local edits before updating $INSTALL_DIR."
+    # Preserve local work, including untracked files and ignored configuration.
+    git -C "$INSTALL_DIR" fetch origin "refs/heads/$BRANCH"
+    git -C "$INSTALL_DIR" merge-base --is-ancestor HEAD FETCH_HEAD ||
+      fail "Local history differs from the requested branch. Use another INTERVIEW_PRO_HOME."
+    git -C "$INSTALL_DIR" merge --ff-only --no-overwrite-ignore FETCH_HEAD
   else
     if [ "$(find "$INSTALL_DIR" -mindepth 1 -maxdepth 1 2>/dev/null | head -n 1)" ]; then
       fail "$INSTALL_DIR exists and is not empty. Set INTERVIEW_PRO_HOME to use another install directory."
@@ -66,7 +67,7 @@ build_app() {
   npm --prefix "$INSTALL_DIR" run build
 
   if [ ! -f "$INSTALL_DIR/.env.local" ]; then
-    cp "$INSTALL_DIR/.env.example" "$INSTALL_DIR/.env.local"
+    (umask 077 && cp "$INSTALL_DIR/.env.example" "$INSTALL_DIR/.env.local")
     log "Created $INSTALL_DIR/.env.local; configure provider keys in Settings -> API keys after starting the app"
   fi
 }
@@ -110,7 +111,7 @@ EOF
 main() {
   require_command git
   require_command npm
-  require_node_20
+  require_supported_node
 
   install_or_update_repo
   build_app

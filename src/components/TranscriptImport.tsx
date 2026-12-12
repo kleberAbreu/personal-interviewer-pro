@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { parseTranscript } from '../lib/transcript'
+import { hasInterviewEvidence, parseTranscript } from '../lib/transcript'
 import type { TranscriptEntry } from '../types'
 import { Button, inputCls } from './ui'
 
@@ -25,7 +25,10 @@ export default function TranscriptImport({ pt, model, submit }: {
     {text.trim() && (!answers || answers === turns.length) && <p role="alert" className="mb-3 text-amber-200">
       {pt ? 'Identifique as falas com “Entrevistador” e “Você”, seguidos de dois-pontos.' : 'Label each turn with “Interviewer” or “You” followed by a colon.'}
     </p>}
-    <Button disabled={!answers || answers === turns.length} onClick={() => submit(turns)}>
+    {!!answers && answers < turns.length && !hasInterviewEvidence(turns) && <p role="alert" className="mb-3 text-amber-200">
+      {pt ? 'Cole ao menos 80 caracteres de conversa, sem contar os nomes dos participantes.' : 'Paste at least 80 characters of conversation, excluding speaker labels.'}
+    </p>}
+    <Button disabled={!hasInterviewEvidence(turns) || answers === turns.length} onClick={() => submit(turns)}>
       {pt ? 'Gerar somente o relatório' : 'Generate report only'}
     </Button>
   </details>

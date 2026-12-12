@@ -113,6 +113,7 @@ export class PcmPlayer {
   private sources = new Set<AudioBufferSourceNode>()
   private paused = false
   onDrained: (() => void) | null = null
+  private pendingTurn?: () => void
   totalPlayedSeconds = 0
 
   constructor(sampleRate: number = 24000) {
@@ -148,9 +149,18 @@ export class PcmPlayer {
     this.totalPlayedSeconds += buffer.duration
     this.sources.add(source)
     source.onended = () => {
-      this.sources.delete(source)
-      if (this.sources.size === 0) this.onDrained?.()
+      if (!this.sources.delete(source) || this.sources.size) return
+      this.onDrained?.()
+      const next = this.pendingTurn
+      this.pendingTurn = undefined
+      next?.()
     }
+  }
+
+  // A provider can finish generating a question several seconds before we hear it.
+  afterPlayback(next: () => void): void {
+    if (this.sources.size) this.pendingTurn = next
+    else next()
   }
 
   /** Pausa a reprodução congelando o relógio do contexto (preserva a fila). */
@@ -167,6 +177,7 @@ export class PcmPlayer {
 
   /** Interrompe imediatamente tudo que está tocando/enfileirado (barge-in). */
   interrupt(): void {
+    this.pendingTurn = undefined
     this.sources.forEach((s) => {
       try { s.stop() } catch { /* já parado */ }
     })

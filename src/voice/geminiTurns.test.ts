@@ -57,3 +57,46 @@ it.each(['manual', 'automatic'] as const)('controls Gemini microphone frames and
     expect(m.send.mock.calls.filter(([x]) => x.activityEnd)).toHaveLength(turnMode === 'manual' ? 1 : 0)
   } finally { session.stop() }
 })
+
+it('flushes interleaved turns in order and includes the final unfinished answer once', async () => {
+  const close = vi.fn()
+  m.connect.mockResolvedValue({ close })
+  const onTranscript = vi.fn()
+  const onError = vi.fn()
+  const session = await startGeminiLive({
+    model: 'gemini-4-live', voiceName: 'Kore', language: 'pt-BR', durationMinutes: 30,
+    systemInstruction: 'Test', reasoningMode: 'fast', expressiveness: 'standard', captureMic: false,
+  }, { onOpen: vi.fn(), onUsage: vi.fn(), onClose: vi.fn(), onError, onEndRequested: vi.fn(), onAudioLevel: vi.fn(), onTranscript })
+  const { callbacks } = m.connect.mock.calls[0][0] as LiveConnectParameters
+  callbacks.onmessage({ serverContent: { inputTranscription: { text: 'A minha ' } } })
+  callbacks.onmessage({ serverContent: { inputTranscription: { text: 'resposta.' }, outputTranscription: { text: 'E depois?' }, turnComplete: true } })
+  callbacks.onmessage({ serverContent: { inputTranscription: { text: 'Medi o resultado.' } } })
+  session.stop()
+  session.stop()
+  callbacks.onmessage({ serverContent: { inputTranscription: { text: 'late' }, turnComplete: true } })
+  expect(onTranscript.mock.calls).toEqual([
+    ['candidate', 'A minha resposta.'], ['interviewer', 'E depois?'], ['candidate', 'Medi o resultado.'],
+  ])
+  expect(close).toHaveBeenCalledOnce()
+  expect(onError).not.toHaveBeenCalled()
+})
+
+it('closes late connections without greeting or opening the mic after cancellation', async () => {
+  const attempt = new AbortController()
+  const close = vi.fn()
+  const pending = Promise.withResolvers<{ close: typeof close }>()
+  m.connect.mockReturnValue(pending.promise)
+  const onOpen = vi.fn()
+  const session = startGeminiLive({
+    model: 'gemini-4-live', voiceName: 'Kore', language: 'pt-BR', durationMinutes: 30, signal: attempt.signal,
+    systemInstruction: 'Test', reasoningMode: 'fast', expressiveness: 'standard', turnMode: 'manual',
+  }, { onOpen, onUsage: vi.fn(), onClose: vi.fn(), onError: vi.fn(), onEndRequested: vi.fn(), onAudioLevel: vi.fn(), onTranscript: vi.fn() })
+  await vi.waitFor(() => expect(m.connect).toHaveBeenCalled())
+  attempt.abort()
+  m.connect.mock.calls[0][0].callbacks.onopen()
+  pending.resolve({ close })
+  await expect(session).rejects.toMatchObject({ name: 'AbortError' })
+  expect(close).toHaveBeenCalledOnce()
+  expect(onOpen).not.toHaveBeenCalled()
+  expect(m.start).not.toHaveBeenCalled()
+})

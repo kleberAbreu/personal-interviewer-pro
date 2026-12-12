@@ -1,6 +1,8 @@
 # Personal Interviewer Pro User Manual
 
-This repository contains source code for local use. It is not a hosted demo.
+You can install the app locally or use the [hosted visitor version](https://www.kleberabreu.com.br/interviwerpro/).
+Visitors supply their own keys. The hosted app keeps them in the current tab
+until reload or removal. Drafts and saved plans remain in browser storage.
 
 ## 1. Local Setup
 
@@ -72,6 +74,8 @@ the interviewer briefly gets quieter, then continues at normal volume or yields
 the floor. This setting does not shorten pauses allowed during your answer.
 
 The studio shows time and estimated cost. You can mute, pause, resume, interrupt the interviewer, or end manually.
+If the connection fails, reconnect or finish with the transcript already received.
+A new connection can start a new conversation. Earlier turns stay in your transcript.
 In automatic mode, speak to take the floor during playback. In manual mode, select **I want to speak**. In automatic
 mode you can pause to think mid-answer. For explicit turn control, choose
 **Only when I confirm** during setup and press **I’ve finished my answer** after
@@ -86,8 +90,10 @@ reconnection on `GoAway`.
 
 The Analyst scores only evidence present in the transcript. The report includes
 strengths, gaps, key moments, competency scores, question feedback, and a
-two-week practice plan. If generation fails, the transcript remains available
-for retry or copy.
+two-week practice plan. With no candidate answer or less than 80 characters of
+conversation excluding speaker labels, the app returns an unscored summary
+without calling the Analyst. Printing includes feedback for collapsed questions
+and omits the full transcript.
 
 ## 8. Privacy And Safety
 
@@ -104,7 +110,9 @@ publish `.env.local` or expose the local broker to a public interface.
 
 Keep the interview tab open while the report is generated. For OpenRouter reports,
 the app receives the response incrementally and waits up to ten minutes. You can
-copy the transcript while waiting or after a failure. Retrying may use more credits.
+copy the transcript or download a plain text file while waiting, after a failure
+or from the completed report. Retrying may use more credits. The downloaded file
+contains the full conversation, so keep it private.
 
 To recover a copied interview, open the home screen, check the job, résumé, weights,
 language and analyst, then expand **Generate a report from a transcript**. Paste
